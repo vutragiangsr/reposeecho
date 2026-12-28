@@ -32,7 +32,7 @@ draft: true
 Nội dung. ![mô tả ảnh](anh-khac.jpg)
 ```
 
-Tô màu: `==chữ==` (vàng), hoặc `==chữ=={pink}` với green, blue, pink, purple. Xoá dòng `draft` khi muốn đăng. `category` là một trong các mục ở `site.yaml`.
+Xoá dòng `draft` khi muốn đăng. `category` là một trong các mục ở `site.yaml`.
 
 ## Lượt đọc, thích, lời nhắn
 Dữ liệu nằm trong một Google Sheet của bạn. Cài một lần:

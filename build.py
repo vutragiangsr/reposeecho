@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 import markdown, yaml
 from markdown.inlinepatterns import InlineProcessor
+from markdown.util import AtomicString
 from xml.etree import ElementTree
 from PIL import Image, ImageOps
 
@@ -96,16 +97,22 @@ def strip_gps():
             print(f"  đã xoá vị trí chụp trong {f.relative_to(ROOT)}")
 
 
-class Highlight(markdown.Extension):
-    """==chữ== là tô vàng, ==chữ=={pink} là tô màu khác. Trang viết bài có nút cho việc này."""
-    class Mark(InlineProcessor):
-        def handleMatch(self, m, data):
-            el = ElementTree.Element("mark", {"data-c": m[2] or "yellow"})
-            el.text = m[1]
-            return el, m.start(0), m.end(0)
+class Math(InlineProcessor):
+    """$...$ và $$...$$: giữ nguyên TeX, KaTeX vẽ khi mở trang."""
+    def handleMatch(self, m, data):
+        el = ElementTree.Element("span", {"class": "math block" if m[1] else "math"})
+        el.text = AtomicString((m[1] or m[2]).strip())
+        return el, m.start(0), m.end(0)
 
-    def extendMarkdown(self, md):
-        md.inlinePatterns.register(self.Mark(r"(?<!=)==(?![\s=])(.+?)(?<![\s=])==(?!=)(?:\{(%s)\})?" % "|".join(COLORS), md), "highlight", 75)
+
+def to_html(text, poem=True):
+    """Markdown của ô soạn bài (editor/rich.js) -> HTML. Trả về cả mục lục."""
+    conv = markdown.Markdown(extensions=["extra", "sane_lists", "toc", *(["nl2br"] if poem else [])])
+    conv.ESCAPED_CHARS = [*conv.ESCAPED_CHARS, *"$~=|:<"]
+    conv.inlinePatterns.register(Math(r"(?<!\\)(?:\$\$(.+?)\$\$|\$([^$\n]+?)\$)", conv), "math", 185)   # sau `code`, trước dấu \\
+    text = re.sub(r"^((?:> ?)*\s*(?:[-*+]|\d+\.) )\[([ xX])\] ", lambda m: f'{m[1]}<i data-check="{0 if m[2] == " " else 1}"></i>', text, flags=re.M)
+    out = conv.convert(text)
+    return re.sub(r'<li>(\s*<p>)?<i data-check="(\d)"></i>', r'<li data-check="\2">\1', out), conv.toc_tokens
 
 
 def media(folder, name, slug):
@@ -138,14 +145,13 @@ def load_posts():
                 continue
             if not meta.get("title") or meta.get("category") not in CATS or not isinstance(meta.get("date"), datetime.date):
                 stop(f"posts/{folder.name}/{lang}.md: cần title, date (vd. 2026-12-29) và category là một trong: {', '.join(CATS)}")
-            conv = markdown.Markdown(extensions=["extra", "nl2br", "toc", Highlight()])
-            body = conv.convert(body)
+            body, toc = to_html(body)
             body = re.sub(r'(<img[^>]*?src=")(?![a-z]+:|/)([^"]+)"', lambda m: f'{m[1]}@@/{esc(media(folder, html.unescape(m[2]), folder.name))}"', body)
             plain = html.unescape(re.sub(r"<[^>]+>", " ", body)).split()
             # bài không có ảnh: thẻ ngoài trang chủ hiện vài dòng mở đầu, giữ nguyên chỗ xuống dòng
             para = re.search(r"<p>(.*?)</p>", body, re.S)
             lines = [html.unescape(re.sub(r"<[^>]+>", "", x)).strip() for x in re.split(r"<br\s*/?>", para[1])] if para else []
-            v[lang] = dict(meta, body=body, lines=[x for x in lines if x][:4], toc=[t for t in conv.toc_tokens if t["level"] == 2],
+            v[lang] = dict(meta, body=body, lines=[x for x in lines if x][:4], toc=[t for t in toc if t["level"] == 2],
                            cover=media(folder, meta["cover"], folder.name) if meta.get("cover") else "",
                            excerpt=" ".join(plain[:26]) + (" …" if len(plain) > 26 else ""), mins=max(1, round(len(plain) / 220)))
         if v:
@@ -270,6 +276,11 @@ def share(lang, path, title, desc, pic="", kind="website"):
     return "".join(f'<meta property="{k}" content="{esc(v)}">' for k, v in tags) + f'<meta name="twitter:card" content="{"summary_large_image" if base and pic else "summary"}">'
 
 
+# chỉ bài có công thức mới tải KaTeX
+MATH = """<link rel="stylesheet" href="@@/theme/katex/katex.min.css"><script src="@@/theme/katex/katex.min.js" defer></script>
+<script>addEventListener("DOMContentLoaded",()=>document.querySelectorAll(".math").forEach(e=>{const t=e.textContent;try{katex.render(t,e,{displayMode:e.classList.contains("block"),throwOnError:false})}catch{}}))</script>"""
+
+
 def heading(title, sub=""):
     return f'<div class="head"><h1>{esc(title)}</h1>{f"<p>{esc(sub)}</p>" if sub else ""}</div>'
 
@@ -323,7 +334,7 @@ def post_page(posts, i, lang):
     if i:
         o = post_item(posts[i - 1], lang); pn += f'<a class="next" href="{esc(o["url"])}"><span class="small">{u["next"]}</span><b>{esc(o["title"])}</b></a>'
     main = f"""<div class="post{' long' if is_long else ''}"><div><article class="paper">{f'<a class="cover" href="@@/{esc(v["cover"])}" aria-label="{u["full"]}"><img src="@@/{esc(v["cover"])}" alt="{esc(v.get("cover_alt", ""))}"></a>' if v["cover"] else ""}
-<div class="text">{f'<p class="notice">{u["notice"]}</p>' if tl != lang else ""}<div lang="{tl}">{v['body']}</div></div></article>{echo(p["slug"], lang)}<div class="pn">{pn}</div></div><aside class="side">{side}</aside></div>"""
+<div class="text">{f'<p class="notice">{u["notice"]}</p>' if tl != lang else ""}<div lang="{tl}">{v['body']}</div></div></article>{echo(p["slug"], lang)}<div class="pn">{pn}</div></div><aside class="side">{side}</aside></div>{MATH if 'class="math' in v["body"] else ""}"""
     page(lang, f"posts/{p['slug']}/", v["title"], heading(v["title"], f"{cat[lang]}, {day(p['date'], lang)}, {v['mins']} {u['read']}"), main, v["excerpt"], f"category/{p['cat']}/",
          photo=next((x for x in [v["cover"], *map(html.unescape, re.findall(r'<img[^>]*?src="@@/(media/[^"]+)"', v["body"]))] if x.endswith(".webp")), ""), kind="article")
 
@@ -357,7 +368,7 @@ def main():
             page_ = re.sub(r"<head(?:\s[^>]*)?>(?:\s*<meta charset[^>]*>)?", lambda m: m[0] + tags, page_ if hit else page_ + bar, count=1, flags=re.I)
             f.write_text(page_, encoding="utf-8")
         meta, body = read_md(ROOT / "pages" / f"about.{lang}.md")
-        page(lang, "about/", meta["title"], heading(meta["title"]), f'<div class="paper"><div class="text">{markdown.markdown(body, extensions=["extra", Highlight()])}</div></div>', here="about/", banner=True)
+        page(lang, "about/", meta["title"], heading(meta["title"]), f'<div class="paper"><div class="text">{to_html(body, poem=False)[0]}</div></div>', here="about/", banner=True)
     write("index.html", '<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=vi/index.html"><title>' + esc(SITE["name"]) + '</title>' + share("vi", "index.html", SITE["name"], "") + '<a href="vi/index.html">Tiếng Việt</a> <a href="en/index.html">English</a></html>')
     (OUT / ".nojekyll").touch()
     print(f"✓ {len(posts)} bài viết, {len(notes)} ghi chú → {OUT / 'index.html'}")

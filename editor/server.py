@@ -458,11 +458,13 @@ class Handler(BaseHTTPRequestHandler):
             site = yaml.safe_load((ROOT / "site.yaml").read_text(encoding="utf-8"))
             boot = json.dumps(dict(token=TOKEN, url=site_url(), name=site["name"], cats={k: c["vi"] for k, c in site["categories"].items()}), ensure_ascii=False).replace("<", "\\u003c")
             return self.reply(200, (ROOT / "editor" / "index.html").read_text(encoding="utf-8").replace("/*BOOT*/", boot).encode(), "text/html; charset=utf-8")
-        for prefix, base in (("/theme/", ROOT / "theme"), ("/preview/", PREVIEW), ("/posts/", POSTS)):
+        for prefix, base in (("/theme/", ROOT / "theme"), ("/lib/", ROOT / "editor" / "lib"), ("/preview/", PREVIEW), ("/posts/", POSTS)):
             if path.startswith(prefix):
                 f = (base / path[len(prefix):]).resolve()
                 if f.is_file() and f.is_relative_to(base.resolve()):
                     return self.reply(200, f.read_bytes(), "font/woff2" if f.suffix == ".woff2" else guess_type(f.name)[0] or "application/octet-stream")
+        if path == "/rich.js":
+            return self.reply(200, (ROOT / "editor" / "rich.js").read_bytes(), "text/javascript; charset=utf-8")
         if path == "/banner.jpg" and (ROOT / "banner.jpg").exists():
             return self.reply(200, (ROOT / "banner.jpg").read_bytes(), "image/jpeg")
         self.reply(404, {})
