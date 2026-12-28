@@ -1,0 +1,10 @@
+.venv/
+out/
+.DS_Store
+__pycache__/
+.trash/
+.preview/
+.admin-key
+# bản nháp không lên GitHub; trang viết bài tự thêm bài khi bấm Đăng
+/posts/
+/notes/

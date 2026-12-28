@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Dựng website từ posts/, notes/ và pages/ vào thư mục out/.   Chạy: ./preview.command"""
+import datetime, hashlib, html, io, os, re, shutil, sys
+from pathlib import Path
+import markdown, yaml
+from PIL import Image, ImageOps
+
+ROOT = Path(__file__).resolve().parent
+PREVIEW = os.environ.get("PREVIEW") == "1"  # trang viết bài dùng: hiện cả bản nháp, dựng vào thư mục riêng
+OUT = ROOT / (".preview" if PREVIEW else "out")
+LANGS = ("vi", "en")
+UI = {
+    "vi": dict(home="Trang chủ", like="Thích", reads="lượt đọc", read1="lượt đọc", name="Tên (không bắt buộc)", msg="Lời nhắn", send="Gửi", anon="Ẩn danh", mine="không tính bạn",
+               thanks="Cảm ơn bạn! Lời nhắn sẽ hiện sau khi được duyệt.", fail="Chưa gửi được. Bạn thử lại sau nhé.",
+               full="Xem cả ảnh", latest="Ghi chú gần đây", notes="Ghi chú", about="Về mình", notes_about="Ghi chú các bài mình học, xếp theo môn.",
+               only="Chỉ có tiếng Anh", notice="Bài này chỉ có bản tiếng Anh.", more="Bài khác", cats="Chuyên mục",
+               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
+    "en": dict(home="Home", like="Like", reads="reads", read1="read", name="Name (optional)", msg="Your message", send="Send", anon="Anonymous", mine="not counting you",
+               thanks="Thank you! Your message will appear once it is approved.", fail="That didn't send. Please try again later.",
+               full="View full image", latest="Recent notes", notes="Notes", about="About", notes_about="Notes from what I study, grouped by course.",
+               only="Vietnamese only", notice="This post is only available in Vietnamese.", more="More posts", cats="Categories",
+               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", empty="Nothing here yet.", back="← All notes"),
+}
+esc = lambda s: html.escape(str(s), quote=True)
+SITE = yaml.safe_load((ROOT / "site.yaml").read_text(encoding="utf-8"))
+CATS = SITE["categories"]
+COLORS = ("yellow", "green", "blue", "pink", "purple")
+BANNER = ROOT / "banner.jpg"  # ảnh ngang ở đầu trang; xoá file này thì trang tự bỏ ảnh bìa
+NOTES_COLOR = SITE.get("notes_color", "blue")
+
+
+def look():
+    """Kiểu chữ tiêu đề, độ bo góc và cỡ chữ, chỉnh trong site.yaml hoặc trang Cài đặt."""
+    v = SITE.get("look") or {}
+    font = "--serif:Nunito,sans-serif;" if v.get("heading") == "sans" else ""
+    return f"{font}--r:{min(40, max(0, int(v.get('radius', 20))))}px;--fs:{min(22, max(14, float(v.get('text', 16.5))))}px"
+
+
+def stop(msg):
+    sys.exit(f"✗ {msg}")
+
+
+# đổi theo nội dung file, để trình duyệt không dùng lại bản cũ sau mỗi lần cập nhật
+VER = hashlib.sha1(b"".join((ROOT / "theme" / n).read_bytes() for n in ("style.css", "echo.js"))).hexdigest()[:8]
+API = str(SITE.get("api") or "").strip()
+if API and not re.fullmatch(r"https://script\.google\.com/macros/s/[\w-]+/exec", API):
+    stop("site.yaml: api phải có dạng https://script.google.com/macros/s/.../exec")
+for _c in (NOTES_COLOR, *(c.get("color", "yellow") for c in CATS.values())):
+    if _c not in COLORS:
+        stop(f"site.yaml: màu '{_c}' không có. Chọn một trong: {', '.join(COLORS)}")
+
+
+def day(d, lang):
+    return f"{d.day}/{d.month}/{d.year}" if lang == "vi" else f"{d:%b} {d.day}, {d.year}"
+
+
+def read_md(f):
+    m = re.match(r"---\s*\n(.*?)\n---\s*\n(.*)", f.read_text(encoding="utf-8"), re.S)
+    if not m:
+        stop(f"{f.relative_to(ROOT)}: thiếu phần --- ở đầu file")
+    try:
+        return yaml.safe_load(m[1]) or {}, m[2]
+    except yaml.YAMLError as e:
+        stop(f"{f.relative_to(ROOT)}: phần đầu file viết sai.\n{e}")
+
+
+def save_image(data, dst, size=1600):
+    """Thu nhỏ còn tối đa 1600px (ảnh bìa: 2400px), và bỏ thông tin ẩn trong ảnh (vị trí chụp, máy ảnh)."""
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+    icc = im.info.get("icc_profile")  # giữ hệ màu, nếu không ảnh iPhone sẽ bị nhạt
+    im.thumbnail((size, size))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    clean = im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB")
+    clean.info.clear()
+    clean.save(dst, "WEBP", quality=84, icc_profile=icc)
+
+
+def strip_gps():
+    """Xoá vị trí chụp ngay trong file ảnh ở thư mục này, vì repo công khai thì ai cũng tải được ảnh gốc."""
+    for f in [BANNER, *(p for p in (ROOT / "posts").rglob("*") if p.suffix.lower() in (".jpg", ".jpeg"))]:
+        if not f.exists():
+            continue
+        try:
+            im = Image.open(io.BytesIO(f.read_bytes()))
+        except OSError:
+            stop(f"{f.relative_to(ROOT)}: không đọc được ảnh này")
+        exif = im.getexif()
+        if 0x8825 in exif:
+            del exif[0x8825]
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality="keep" if im.format == "JPEG" else 95, exif=exif, icc_profile=im.info.get("icc_profile"))
+            f.write_bytes(out.getvalue())
+            print(f"  đã xoá vị trí chụp trong {f.relative_to(ROOT)}")
+
+
+def media(folder, name, slug):
+    src = (folder / name).resolve()
+    if not src.is_file() or not src.is_relative_to(folder.resolve()):
+        stop(f"posts/{slug}: không thấy ảnh {name}")
+    dst = OUT / "media" / slug / (src.name if src.suffix.lower() == ".svg" else src.name + ".webp")
+    if not dst.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.suffix.lower() == ".svg":
+            shutil.copy2(src, dst)
+        else:
+            try:
+                save_image(src.read_bytes(), dst)
+            except OSError:
+                stop(f"posts/{slug}: không đọc được ảnh {name}. Hãy đổi sang JPG hoặc PNG.")
+    return dst.relative_to(OUT).as_posix()
+
+
+def load_posts():
+    posts = []
+    for folder in sorted(p for p in (ROOT / "posts").glob("*") if p.is_dir()):
+        v = {}
+        for lang in LANGS:
+            f = folder / f"{lang}.md"
+            if not f.exists():
+                continue
+            meta, body = read_md(f)
+            if meta.get("draft") and not PREVIEW:
+                continue
+            if not meta.get("title") or meta.get("category") not in CATS or not isinstance(meta.get("date"), datetime.date):
+                stop(f"posts/{folder.name}/{lang}.md: cần title, date (vd. 2026-12-29) và category là một trong: {', '.join(CATS)}")
+            conv = markdown.Markdown(extensions=["extra", "nl2br", "toc"])
+            body = conv.convert(body)
+            body = re.sub(r'(<img[^>]*?src=")(?![a-z]+:|/)([^"]+)"', lambda m: f'{m[1]}@@/{esc(media(folder, html.unescape(m[2]), folder.name))}"', body)
+            plain = html.unescape(re.sub(r"<[^>]+>", " ", body)).split()
+            # bài không có ảnh: thẻ ngoài trang chủ hiện vài dòng mở đầu, giữ nguyên chỗ xuống dòng
+            para = re.search(r"<p>(.*?)</p>", body, re.S)
+            lines = [html.unescape(re.sub(r"<[^>]+>", "", x)).strip() for x in re.split(r"<br\s*/?>", para[1])] if para else []
+            v[lang] = dict(meta, body=body, lines=[x for x in lines if x][:4], toc=[t for t in conv.toc_tokens if t["level"] == 2],
+                           cover=media(folder, meta["cover"], folder.name) if meta.get("cover") else "",
+                           excerpt=" ".join(plain[:26]) + (" …" if len(plain) > 26 else ""), mins=max(1, round(len(plain) / 220)))
+        if v:
+            first = next(iter(v.values()))
+            posts.append(dict(slug=folder.name, v=v, date=first["date"], cat=first["category"]))
+    return sorted(posts, key=lambda p: (p["date"], p["slug"]), reverse=True)
+
+
+def note_info(f, t):
+    """Tên, môn, ngày của một ghi chú. File .yaml cùng tên (nếu có) được ưu tiên hơn nội dung HTML."""
+    pick = lambda rx: html.unescape(re.sub(r"<[^>]+>", "", m[1])).strip() if (m := re.search(rx, t, re.S | re.I)) else ""
+    side = f.with_suffix(".yaml")
+    meta = (yaml.safe_load(side.read_text(encoding="utf-8")) or {}) if side.exists() else {}
+    date = meta.get("date")
+    if not isinstance(date, datetime.date):
+        try:
+            date = datetime.datetime.strptime(re.search(r"[A-Z][a-z]{2} \d{1,2}, \d{4}", pick(r'<div class="meta">(.*?)</div>'))[0], "%b %d, %Y").date()
+        except (TypeError, ValueError):
+            date = datetime.date.fromtimestamp(f.stat().st_mtime)
+    return dict(title=str(meta.get("title") or pick(r"<h1[^>]*>(.*?)</h1>") or pick(r"<title[^>]*>(.*?)</title>") or f.stem),
+                course=str(meta.get("course") or pick(r'<span class="course">(.*?)</span>') or "Notes"), date=date, draft=bool(meta.get("draft")), named=bool(meta))
+
+
+def load_notes():
+    """File .html trong notes/: xuất từ Study Notes (Export → Web page), hoặc HTML bất kỳ."""
+    notes = []
+    for f in sorted((ROOT / "notes").glob("**/*.html")):
+        t = f.read_text(encoding="utf-8")
+        n = note_info(f, t)
+        if n["draft"] and not PREVIEW:
+            continue
+        slug = re.sub(r"[^\w]+", "-", f.relative_to(ROOT / "notes").with_suffix("").as_posix().lower()).strip("-")
+        if any(x["slug"] == slug for x in notes):
+            stop(f"notes/: hai file trùng tên {slug}")
+        if n["named"]:  # đổi tên trong trang viết bài thì đổi luôn trong ghi chú
+            for rx, v in ((r"(<title[^>]*>).*?(</title>)", n["title"]), (r"(<h1[^>]*>).*?(</h1>)", n["title"]), (r'(<span class="course">).*?(</span>)', n["course"])):
+                t = re.sub(rx, lambda m: m[1] + esc(v) + m[2], t, count=1, flags=re.S | re.I)
+        notes.append(dict(n, slug=slug, html=t))
+    return sorted(notes, key=lambda n: (n["date"], n["slug"]), reverse=True)
+
+
+# bấm ra ngoài hoặc nhấn Esc thì đóng menu What?
+MENU_JS = """const d=document.querySelector(".bar details");document.addEventListener("click",e=>{if(!d.contains(e.target))d.open=false});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&d.open){d.open=false;d.firstElementChild.focus()}})"""
+
+
+# kéo trang xuống: ảnh bìa trôi theo một đoạn ngắn rồi dừng. Máy bật "giảm chuyển động" thì ảnh đứng yên.
+BANNER_JS = """
+;(()=>{const box=document.querySelector(".banner .bg"),img=box.firstElementChild;if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
+let now=null,busy=false;
+const goal=()=>{const h=box.offsetHeight,p=Math.min(1,Math.max(0,scrollY/(h*.6)));return(1-(1-p)**2)*(img.offsetHeight-h)};
+const step=()=>{const g=goal();now=now===null?g:now+(g-now)*.09;if(Math.abs(g-now)<.2){now=g;busy=false}else requestAnimationFrame(step);img.style.transform=`translate3d(0,${now}px,0)`};
+const go=()=>{if(!busy){busy=true;requestAnimationFrame(step)}};
+addEventListener("scroll",go,{passive:true});addEventListener("resize",go);go()})()"""
+
+
+def write(path, text):
+    """@@ trong text = đường về thư mục gốc, nên trang chạy được ở mọi địa chỉ."""
+    f = OUT / path
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text.replace("@@", os.path.relpath(OUT, f.parent)), encoding="utf-8")
+
+
+def page(lang, rest, title, head, main, desc="", here="", banner=False):
+    u = UI[lang]
+    # thanh menu luôn bằng tiếng Anh, ở cả hai bản
+    link = lambda h, t: f'<a href="@@/{lang}/{h}index.html"{" aria-current=page" if h == here else ""}>{esc(t)}</a>'
+    what = [("notes/", UI["en"]["notes"])] + [(f"category/{k}/", c["en"]) for k, c in CATS.items()]
+    on = ' class="on"' if here in dict(what) else ""
+    nav = link("", "Home") + link("about/", "Who?") + f'<details><summary{on}>What?</summary><div>{"".join(link(h, t) for h, t in what)}</div></details>'
+    sw = "".join(f'<a href="@@/{l}/{rest}index.html" lang="{l}" hreflang="{l}" aria-label="{n}"{" aria-current=true" if l == lang else ""}>{l.upper()}</a>' for l, n in (("vi", "Tiếng Việt"), ("en", "English")))
+    hue = NOTES_COLOR if here == "notes/" else next((c.get("color", "yellow") for k, c in CATS.items() if here == f"category/{k}/"), "yellow")
+    # trang chủ: tên trang chỉ hiện một lần, cỡ lớn, ngay trên thanh menu
+    brand = f'<h1 class="brand">{esc(SITE["name"])}</h1>' if rest == "" else f'<a class="brand" href="@@/{lang}/index.html">{esc(SITE["name"])}</a>'
+    banner = banner and BANNER.exists()
+    if banner and rest == "":
+        brand = '<span class="brand"></span>'
+        head = f'<div class="head"><h1>{esc(SITE["name"])}</h1><p>{esc(SITE["tagline"][lang])}</p></div>'
+    cls = "banner" + ("" if rest == "" else " short") if banner else "top"
+    pic = '<div class="bg"><img src="@@/media/banner.webp" alt=""></div>' if banner else ""
+    full = SITE["name"] if title == SITE["name"] else f'{title} · {SITE["name"]}'
+    write(f"{lang}/{rest}index.html", f"""<!DOCTYPE html>
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(full)}</title><meta name="description" content="{esc(desc or SITE['tagline'][lang])}">
+<link rel="icon" href="@@/theme/icon.svg"><link rel="stylesheet" href="@@/theme/style.css?v={VER}"></head>
+<body style="--hl:var(--{hue});{look()}"><a class="skip" href="#main">{u['skip']}</a>
+<header class="{cls}">{pic}<div class="wrap"><div class="bar">{brand}<nav lang="en">{nav}</nav><div class="lang">{sw}</div></div>{head}</div></header>
+<main id="main" class="wrap">{main}</main><footer class="wrap">© {datetime.date.today().year} {esc(SITE['name'])}</footer><script>{MENU_JS}{BANNER_JS if banner else ""}</script></body></html>""")
+
+
+def heading(title, sub=""):
+    return f'<div class="head"><h1>{esc(title)}</h1>{f"<p>{esc(sub)}</p>" if sub else ""}</div>'
+
+
+def post_item(p, lang):
+    v = p["v"].get(lang) or next(iter(p["v"].values()))
+    return dict(url=f"@@/{lang}/posts/{p['slug']}/index.html", title=v["title"], lines=v["lines"], cover=v["cover"], date=p["date"],
+                label=CATS[p["cat"]][lang], only=lang not in p["v"], tl=lang if lang in p["v"] else next(iter(p["v"])))
+
+
+def grid(items, lang):
+    if not items:
+        return f'<p class="group">{UI[lang]["empty"]}</p>'
+    cols = ["", "", ""]
+    for i, x in enumerate(items):
+        tl = f' lang="{x["tl"]}"' if x["tl"] else ""
+        top = f'<img src="@@/{esc(x["cover"])}" alt="" loading="lazy">' if x["cover"] else f'<p{tl}>{"<br>".join(map(esc, x["lines"]))}</p>'
+        cols[i % 3] += f"""<article class="card{'' if x["cover"] else ' words'}" style="order:{i}">{top}
+<h2{tl}><a href="{esc(x['url'])}">{esc(x['title'])}</a></h2>
+<div class="small">{esc(x['label'])}, {day(x['date'], lang)}{f'<span class="only">{UI[lang]["only"]}</span>' if x["only"] else ""}</div></article>"""
+    return '<div class="cols">' + "".join(f'<div class="col">{c}</div>' for c in cols) + "</div>"
+
+
+def echo(slug, lang):
+    """Lượt đọc, thích và lời nhắn. Chỉ hiện khi site.yaml có dòng api."""
+    if not API:
+        return ""
+    u = UI[lang]
+    data = "".join(f' data-{k}="{esc(u[k])}"' for k in ("reads", "read1", "anon", "mine", "thanks", "fail"))
+    return f"""<section class="echo" data-api="{esc(API)}" data-post="{esc(slug)}" data-lang="{lang}" data-owner="{esc(SITE['name'])}"{data}>
+<div class="react"><button type="button" class="like" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z"/></svg>{u['like']} <span class="n"></span></button><span class="small views"></span></div>
+<h2 lang="en">Leave your thoughts</h2><ul></ul>
+<form><label>{u['msg']}<textarea name="text" rows="4" maxlength="1000" required></textarea></label><label>{u['name']}<input name="name" maxlength="60" autocomplete="nickname"></label>
+<label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><button>{u['send']}</button><p class="say" role="status"></p></form></section><script src="@@/theme/echo.js?v={VER}" defer></script>"""
+
+
+def post_page(posts, i, lang):
+    p, u = posts[i], UI[lang]
+    v = p["v"].get(lang) or next(iter(p["v"].values()))
+    tl = lang if lang in p["v"] else next(iter(p["v"]))
+    cat, is_long = CATS[p["cat"]], len(v["toc"]) >= 3
+    toc = f'<h2>{u["toc"]}</h2><ul class="toc">' + "".join(f'<li><a href="#{esc(t["id"])}">{t["name"]}</a></li>' for t in v["toc"]) + "</ul>" if is_long else ""
+    others = [post_item(q, lang) for q in posts if q is not p][:3]
+    more = f'<h2>{u["more"]}</h2><ul>' + "".join(f'<li><a href="{esc(o["url"])}">' + f'{esc(o["title"])}</a></li>' for o in others) + "</ul>" if others else ""
+    cats = f'<h2>{u["cats"]}</h2><ul>' + "".join(f'<li><a href="@@/{lang}/category/{k}/index.html">{esc(c[lang])}</a></li>' for k, c in CATS.items()) + "</ul>"
+    side = toc or f'<h2>{esc(cat[lang])}</h2><p>{esc(cat["about_" + lang])}</p>{more}{cats}'
+    pn = ""
+    if i + 1 < len(posts):
+        o = post_item(posts[i + 1], lang); pn += f'<a href="{esc(o["url"])}"><span class="small">{u["prev"]}</span><b>{esc(o["title"])}</b></a>'
+    if i:
+        o = post_item(posts[i - 1], lang); pn += f'<a class="next" href="{esc(o["url"])}"><span class="small">{u["next"]}</span><b>{esc(o["title"])}</b></a>'
+    main = f"""<div class="post{' long' if is_long else ''}"><div><article class="paper">{f'<a class="cover" href="@@/{esc(v["cover"])}" aria-label="{u["full"]}"><img src="@@/{esc(v["cover"])}" alt="{esc(v.get("cover_alt", ""))}"></a>' if v["cover"] else ""}
+<div class="text">{f'<p class="notice">{u["notice"]}</p>' if tl != lang else ""}<div lang="{tl}">{v['body']}</div></div></article>{echo(p["slug"], lang)}<div class="pn">{pn}</div></div><aside class="side">{side}</aside></div>"""
+    page(lang, f"posts/{p['slug']}/", v["title"], heading(v["title"], f"{cat[lang]}, {day(p['date'], lang)}, {v['mins']} {u['read']}"), main, v["excerpt"], f"category/{p['cat']}/")
+
+
+def main():
+    shutil.rmtree(OUT, ignore_errors=True)
+    OUT.mkdir()
+    shutil.copytree(ROOT / "theme", OUT / "theme")
+    strip_gps()
+    if BANNER.exists():
+        save_image(BANNER.read_bytes(), OUT / "media" / "banner.webp", 2400)
+    posts, notes = load_posts(), load_notes()
+    for lang in LANGS:
+        u = UI[lang]
+        recent = "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{esc(n["course"])}</span><span class="small">{day(n["date"], lang)}</span></li>' for n in notes[:5])
+        recent = f'<section class="home-notes"><h2>{u["latest"]}</h2><ul>{recent}</ul></section>' if notes else ""
+        page(lang, "", SITE["name"], f'<p class="tagline">{esc(SITE["tagline"][lang])}</p>', grid([post_item(p, lang) for p in posts], lang) + recent, banner=True)
+        for k, c in CATS.items():
+            page(lang, f"category/{k}/", c[lang], heading(c[lang], c["about_" + lang]), grid([post_item(p, lang) for p in posts if p["cat"] == k], lang), c["about_" + lang], f"category/{k}/", True)
+        for i in range(len(posts)):
+            post_page(posts, i, lang)
+        groups = ""
+        for course in dict.fromkeys(n["course"] for n in notes):
+            groups += f'<section class="group"><h2>{esc(course)}</h2><ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["course"] == course) + "</ul></section>"
+        page(lang, "notes/", u["notes"], heading(u["notes"], u["notes_about"]), groups or grid([], lang), u["notes_about"], "notes/", True)
+        for n in notes:  # giữ nguyên file của app, chỉ thêm link quay lại
+            bar = f'<div style="padding:14px 28px;border-bottom:1px solid #e6e6e6;font-size:14.5px"><a style="color:#111" href="index.html">{u["back"]}</a></div>'
+            f = OUT / lang / "notes" / f"{n['slug']}.html"
+            page_, hit = re.subn(r"<body[^>]*>", lambda m: m[0] + bar, n["html"], count=1, flags=re.I)
+            f.write_text(page_ if hit else page_ + bar, encoding="utf-8")
+        meta, body = read_md(ROOT / "pages" / f"about.{lang}.md")
+        page(lang, "about/", meta["title"], heading(meta["title"]), f'<div class="paper"><div class="text">{markdown.markdown(body, extensions=["extra"])}</div></div>', here="about/", banner=True)
+    write("index.html", '<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=vi/index.html"><title>' + esc(SITE["name"]) + '</title><a href="vi/index.html">Tiếng Việt</a> <a href="en/index.html">English</a></html>')
+    (OUT / ".nojekyll").touch()
+    print(f"✓ {len(posts)} bài viết, {len(notes)} ghi chú → {OUT / 'index.html'}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,23 @@
+# Tên và lời giới thiệu của trang. Sửa ở đây rồi chạy lại build.
+name: reposeecho
+tagline:
+  vi: Ghi chú bài học và những điều nhỏ mình nghĩ tới trong ngày.
+  en: Study notes, and small things I think about during the day.
+# Màu highlight: yellow, green, blue, pink, purple
+notes_color: blue
+# Thêm chuyên mục mới: thêm một khối như dưới, rồi dùng tên khoá (vd. photos) trong bài viết.
+categories:
+  thoughts:
+    color: pink
+    vi: Cảm nhận
+    en: Thoughts
+    about_vi: Những bài viết ngắn về chuyện học và chuyện thường ngày.
+    about_en: Short pieces about studying and everyday life.
+  photos:
+    color: green
+    vi: Góc ảnh
+    en: Photos
+    about_vi: Ảnh và vài dòng đi kèm.
+    about_en: Pictures with a few lines beside them.
+# Địa chỉ web app của Google Sheet (lượt đọc, thích, lời nhắn). Để trống thì phần này ẩn. Cách tạo: xem README.
+api: "https://script.google.com/macros/s/AKfycbz6iRy7o6ZAyr1cBFJkZ1D8O3dYtnYBMB1KhR9LT1i35KiPWHVWbwiKbVb97mdYhG9xxw/exec"
