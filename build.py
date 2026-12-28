@@ -2,6 +2,7 @@
 """Dựng website từ posts/, notes/ và pages/ vào thư mục out/.   Chạy: ./preview.command"""
 import datetime, hashlib, html, io, os, re, shutil, sys
 from pathlib import Path
+from urllib.parse import quote
 import markdown, yaml
 from PIL import Image, ImageOps
 
@@ -193,7 +194,7 @@ def write(path, text):
     f.write_text(text.replace("@@", os.path.relpath(OUT, f.parent)), encoding="utf-8")
 
 
-def page(lang, rest, title, head, main, desc="", here="", banner=False):
+def page(lang, rest, title, head, main, desc="", here="", banner=False, photo="", kind="website"):
     u = UI[lang]
     # thanh menu luôn bằng tiếng Anh, ở cả hai bản
     link = lambda h, t: f'<a href="@@/{lang}/{h}index.html"{" aria-current=page" if h == here else ""}>{esc(t)}</a>'
@@ -213,11 +214,46 @@ def page(lang, rest, title, head, main, desc="", here="", banner=False):
     full = SITE["name"] if title == SITE["name"] else f'{title} · {SITE["name"]}'
     write(f"{lang}/{rest}index.html", f"""<!DOCTYPE html>
 <html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(full)}</title><meta name="description" content="{esc(desc or SITE['tagline'][lang])}">
+<title>{esc(full)}</title><meta name="description" content="{esc(desc or SITE['tagline'][lang])}">{share(lang, f"{lang}/{rest}index.html", title, desc, photo, kind)}
 <link rel="icon" href="@@/theme/icon.svg"><link rel="stylesheet" href="@@/theme/style.css?v={VER}"></head>
 <body style="--hl:var(--{hue});{look()}"><a class="skip" href="#main">{u['skip']}</a>
 <header class="{cls}">{pic}<div class="wrap"><div class="bar">{brand}<nav lang="en">{nav}</nav><div class="lang">{sw}</div></div>{head}</div></header>
 <main id="main" class="wrap">{main}</main><footer class="wrap">© {datetime.date.today().year} {esc(SITE['name'])}</footer><script>{MENU_JS}{BANNER_JS if banner else ""}</script></body></html>""")
+
+
+def site_url():
+    """Địa chỉ thật của trang, cần cho ảnh xem trước. GitHub tự cho biết tên repo; muốn khác thì thêm dòng url vào site.yaml."""
+    if SITE.get("url"):
+        return str(SITE["url"]).rstrip("/") + "/"
+    user, _, repo = os.environ.get("GITHUB_REPOSITORY", "").partition("/")
+    return f"https://{user.lower()}.github.io/" + ("" if repo.lower() == f"{user.lower()}.github.io" else f"{repo}/") if repo else ""
+
+
+def share_image(rel):
+    """Bản JPEG 1200x630 của một ảnh đã dựng: nhiều ứng dụng nhắn tin không đọc được WebP hay ảnh dọc."""
+    src = OUT / rel
+    name = f"media/share/{hashlib.sha1(src.read_bytes()).hexdigest()[:12]}.jpg"
+    if not (OUT / name).exists():
+        im = Image.open(src)
+        icc, im = im.info.get("icc_profile"), im.convert("RGBA")
+        flat = Image.new("RGB", im.size, "white")
+        flat.paste(im, mask=im.getchannel("A"))
+        (OUT / name).parent.mkdir(parents=True, exist_ok=True)
+        ImageOps.fit(flat, (1200, 630), Image.LANCZOS).save(OUT / name, "JPEG", quality=78, icc_profile=icc)
+    return name
+
+
+def share(lang, path, title, desc, pic="", kind="website"):
+    """Thẻ Open Graph: Zalo, Messenger, iMessage... đọc để hiện ảnh, tên bài và vài dòng mở đầu khi dán link."""
+    base = site_url()
+    if not pic and (OUT / "media/banner.webp").exists():
+        pic = "media/banner.webp"
+    tags = [("og:type", kind), ("og:site_name", SITE["name"]), ("og:title", title), ("og:description", desc or SITE["tagline"][lang]), ("og:locale", {"vi": "vi_VN", "en": "en_US"}[lang])]
+    if base:
+        tags.append(("og:url", base + quote(re.sub(r"index\.html$", "", path))))
+        if pic:
+            tags += [("og:image", base + quote(share_image(pic))), ("og:image:type", "image/jpeg"), ("og:image:width", 1200), ("og:image:height", 630)]
+    return "".join(f'<meta property="{k}" content="{esc(v)}">' for k, v in tags) + f'<meta name="twitter:card" content="{"summary_large_image" if base and pic else "summary"}">'
 
 
 def heading(title, sub=""):
@@ -274,7 +310,8 @@ def post_page(posts, i, lang):
         o = post_item(posts[i - 1], lang); pn += f'<a class="next" href="{esc(o["url"])}"><span class="small">{u["next"]}</span><b>{esc(o["title"])}</b></a>'
     main = f"""<div class="post{' long' if is_long else ''}"><div><article class="paper">{f'<a class="cover" href="@@/{esc(v["cover"])}" aria-label="{u["full"]}"><img src="@@/{esc(v["cover"])}" alt="{esc(v.get("cover_alt", ""))}"></a>' if v["cover"] else ""}
 <div class="text">{f'<p class="notice">{u["notice"]}</p>' if tl != lang else ""}<div lang="{tl}">{v['body']}</div></div></article>{echo(p["slug"], lang)}<div class="pn">{pn}</div></div><aside class="side">{side}</aside></div>"""
-    page(lang, f"posts/{p['slug']}/", v["title"], heading(v["title"], f"{cat[lang]}, {day(p['date'], lang)}, {v['mins']} {u['read']}"), main, v["excerpt"], f"category/{p['cat']}/")
+    page(lang, f"posts/{p['slug']}/", v["title"], heading(v["title"], f"{cat[lang]}, {day(p['date'], lang)}, {v['mins']} {u['read']}"), main, v["excerpt"], f"category/{p['cat']}/",
+         photo=next((x for x in [v["cover"], *map(html.unescape, re.findall(r'<img[^>]*?src="@@/(media/[^"]+)"', v["body"]))] if x.endswith(".webp")), ""), kind="article")
 
 
 def main():
@@ -302,10 +339,12 @@ def main():
             bar = f'<div style="padding:14px 28px;border-bottom:1px solid #e6e6e6;font-size:14.5px"><a style="color:#111" href="index.html">{u["back"]}</a></div>'
             f = OUT / lang / "notes" / f"{n['slug']}.html"
             page_, hit = re.subn(r"<body[^>]*>", lambda m: m[0] + bar, n["html"], count=1, flags=re.I)
-            f.write_text(page_ if hit else page_ + bar, encoding="utf-8")
+            tags = share(lang, f"{lang}/notes/{n['slug']}.html", n["title"], n["course"], kind="article")
+            page_ = re.sub(r"<head(?:\s[^>]*)?>(?:\s*<meta charset[^>]*>)?", lambda m: m[0] + tags, page_ if hit else page_ + bar, count=1, flags=re.I)
+            f.write_text(page_, encoding="utf-8")
         meta, body = read_md(ROOT / "pages" / f"about.{lang}.md")
         page(lang, "about/", meta["title"], heading(meta["title"]), f'<div class="paper"><div class="text">{markdown.markdown(body, extensions=["extra"])}</div></div>', here="about/", banner=True)
-    write("index.html", '<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=vi/index.html"><title>' + esc(SITE["name"]) + '</title><a href="vi/index.html">Tiếng Việt</a> <a href="en/index.html">English</a></html>')
+    write("index.html", '<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=vi/index.html"><title>' + esc(SITE["name"]) + '</title>' + share("vi", "index.html", SITE["name"], "") + '<a href="vi/index.html">Tiếng Việt</a> <a href="en/index.html">English</a></html>')
     (OUT / ".nojekyll").touch()
     print(f"✓ {len(posts)} bài viết, {len(notes)} ghi chú → {OUT / 'index.html'}")
 
