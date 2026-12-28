@@ -78,11 +78,12 @@ h1,.brand,.card h2,.group h2,.group a,.home-notes h2,.pn b{font-family:var(--ser
 .group h2{font-size:24px}.group a{font-size:19px}
 @media(max-width:760px){.home-notes{margin-top:56px}.home-notes li{flex-wrap:wrap;gap:0 12px}.banner:not(.short) h1{font-size:36px}}
 /* lượt đọc, thích, lời nhắn */
-.echo{margin-top:40px}.react{display:flex;align-items:center;gap:16px}.echo button{font:600 14.5px Nunito,sans-serif;color:inherit;background:#fff;border:1px solid var(--line);border-radius:99px;padding:8px 18px;cursor:pointer}.echo button:hover{border-color:#999}.echo button:disabled{opacity:.5}
+.echo{margin-top:40px}.echo [hidden]{display:none!important}.react{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}.echo button{font:600 14.5px Nunito,sans-serif;color:inherit;background:#fff;border:1px solid var(--line);border-radius:99px;padding:8px 18px;cursor:pointer}.echo button:hover{border-color:#999}.echo button:disabled{opacity:.5}
 .like{display:inline-flex;align-items:center;gap:7px}.like svg{width:18px;fill:none;stroke:currentColor;stroke-width:1.7}.like .n:empty{display:none}.like[aria-pressed=true]{background:var(--pink)!important;border-color:transparent!important}.like[aria-pressed=true] svg{fill:currentColor}
 .echo h2{font:500 26px/1.3 var(--serif);margin:44px 0 12px}.echo ul{list-style:none;margin:0;padding:0}.echo li{border-top:1px solid var(--line);padding:14px 0}.echo li p{margin:0 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}
 .echo form{display:grid;gap:14px;justify-items:start;margin-top:14px}.echo label{display:grid;gap:5px;width:100%;font-size:13.5px;color:var(--soft)}.echo label:nth-of-type(2){max-width:300px}
 .echo textarea,.echo input{width:100%;font:16px/1.6 Nunito,sans-serif;color:var(--ink);border:1px solid #ccc;border-radius:16px;padding:10px 16px;background:#fff;resize:vertical}.echo form button{background:#111;color:#fff;border-color:#111}
+.notify{width:100%}.echo .tick{display:flex;align-items:center;gap:9px;max-width:none;cursor:pointer}.echo .tick input{width:17px;height:17px;margin:0;flex:none;accent-color:#111}.mail{max-width:300px;margin-top:12px}.mail p{margin:6px 0 0}
 .echo .trap{position:absolute;left:-9999px;width:1px}.say{margin:0;font-size:14.5px}
 .reply{margin:14px 0 4px 44px;padding:12px 18px;background:#f6f6f6;border-radius:4px 18px 18px 18px}.echo .reply p{margin:0 0 2px}
 @media(max-width:760px){.reply{margin-left:28px}}

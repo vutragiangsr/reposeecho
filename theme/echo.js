@@ -18,11 +18,24 @@
     busy = false;
   };
 
+  const copy = $(".copy"), copyText = copy.textContent; let copyTimer;
+  copy.onclick = async () => {
+    const link = location.origin + location.pathname.replace(/index\.html$/, "");
+    try { await navigator.clipboard.writeText(link); } catch { prompt(copyText, link); return; }
+    copy.textContent = box.dataset.copied; clearTimeout(copyTimer); copyTimer = setTimeout(() => copy.textContent = copyText, 2000);
+  };
+
+  // ô email chỉ mở ra (và chỉ bắt buộc) khi người viết tick
+  const tick = form.elements.notify, mail = form.elements.email;
+  const ask = () => { $(".mail").hidden = mail.disabled = !tick.checked; };
+  tick.onchange = () => { ask(); if (tick.checked) mail.focus(); };
+  ask();
+
   form.onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(form), btn = form.querySelector("button"), text = f.get("text").trim(); if (!text) return;
     btn.disabled = true; say.textContent = "";
-    try { await send({ type: "thought", name: f.get("name"), text, website: f.get("website") }); form.reset(); say.textContent = box.dataset.thanks; }
+    try { await send({ type: "thought", name: f.get("name"), text, website: f.get("website"), email: (f.get("email") || "").trim(), lang }); form.reset(); ask(); say.textContent = box.dataset.thanks; }
     catch { say.textContent = box.dataset.fail; }
     btn.disabled = false;
   };
@@ -50,6 +63,7 @@
     const key = "read:" + post, fresh = !mine && location.protocol !== "file:" && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && !store.get(session, key);
     try {
       const r = await (await fetch(`${api}?post=${encodeURIComponent(post)}`)).json(); if (!r.ok) return;
+      $(".notify").hidden = !r.mail; // Code.gs bản cũ chưa biết gửi thư thì không mời điền email
       likes = r.likes; paint(); show(r.thoughts);
       const v = $(".views"), n = r.views + (fresh ? 1 : 0); v.textContent = `${n} ${n === 1 ? box.dataset.read1 : box.dataset.reads}${mine ? ` (${box.dataset.mine})` : ""}`;
       if (fresh) { store.set(session, key, "1"); await send({ type: "view" }); }

@@ -44,6 +44,7 @@ Dữ liệu nằm trong một Google Sheet của bạn. Cài một lần:
 5. Chép địa chỉ kết thúc bằng `/exec` vào dòng `api` trong `site.yaml`.
 
 Duyệt lời nhắn: mở tab `thoughts`, tick ô `show`. Trả lời: gõ vào cột `reply` cùng dòng. Bỏ tick hoặc xoá dòng thì lời nhắn biến mất khỏi trang.
+Người viết có thể để lại email để được báo khi bạn trả lời: mỗi lời nhắn một thư, gửi khi lời nhắn đã duyệt và có trả lời, xong thì địa chỉ tự xoá khỏi bảng. Thư đi từ Gmail của tài khoản chủ bảng nên người nhận thấy địa chỉ đó.
 Khi `sheet/Code.gs` thay đổi: dán lại vào Apps Script, rồi **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Địa chỉ giữ nguyên.
 Để trang không đếm lượt của chính bạn: trang viết bài → **Cài đặt trang** → **Không tính trình duyệt này**, làm một lần trên mỗi trình duyệt.
 Tên thư mục bài viết là khoá của số liệu, nên đổi tên thư mục thì số đếm bắt đầu lại từ 0.

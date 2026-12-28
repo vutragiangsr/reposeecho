@@ -10,12 +10,12 @@ PREVIEW = os.environ.get("PREVIEW") == "1"  # trang viết bài dùng: hiện c�
 OUT = ROOT / (".preview" if PREVIEW else "out")
 LANGS = ("vi", "en")
 UI = {
-    "vi": dict(home="Trang chủ", like="Thích", reads="lượt đọc", read1="lượt đọc", name="Tên (không bắt buộc)", msg="Lời nhắn", send="Gửi", anon="Ẩn danh", mine="không tính bạn",
+    "vi": dict(home="Trang chủ", like="Thích", reads="lượt đọc", read1="lượt đọc", name="Tên (không bắt buộc)", msg="Lời nhắn", send="Gửi", anon="Ẩn danh", mine="không tính bạn", copy="Chép link", copied="Đã chép link", notify="Báo cho mình khi có trả lời", email="Email của bạn", private="Email không hiện trên trang. Bạn chỉ nhận một thư, sau đó địa chỉ được xoá.",
                thanks="Cảm ơn bạn! Lời nhắn sẽ hiện sau khi được duyệt.", fail="Chưa gửi được. Bạn thử lại sau nhé.",
                full="Xem cả ảnh", latest="Ghi chú gần đây", notes="Ghi chú", about="Về mình", notes_about="Ghi chú các bài mình học, xếp theo môn.",
                only="Chỉ có tiếng Anh", notice="Bài này chỉ có bản tiếng Anh.", more="Bài khác", cats="Chuyên mục",
                prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
-    "en": dict(home="Home", like="Like", reads="reads", read1="read", name="Name (optional)", msg="Your message", send="Send", anon="Anonymous", mine="not counting you",
+    "en": dict(home="Home", like="Like", reads="reads", read1="read", name="Name (optional)", msg="Your message", send="Send", anon="Anonymous", mine="not counting you", copy="Copy link", copied="Link copied", notify="Email me when there is a reply", email="Your email", private="Your email is never shown on the site. You get one email, then the address is deleted.",
                thanks="Thank you! Your message will appear once it is approved.", fail="That didn't send. Please try again later.",
                full="View full image", latest="Recent notes", notes="Notes", about="About", notes_about="Notes from what I study, grouped by course.",
                only="Vietnamese only", notice="This post is only available in Vietnamese.", more="More posts", cats="Categories",
@@ -248,11 +248,12 @@ def echo(slug, lang):
     if not API:
         return ""
     u = UI[lang]
-    data = "".join(f' data-{k}="{esc(u[k])}"' for k in ("reads", "read1", "anon", "mine", "thanks", "fail"))
+    data = "".join(f' data-{k}="{esc(u[k])}"' for k in ("reads", "read1", "anon", "mine", "copied", "thanks", "fail"))
     return f"""<section class="echo" data-api="{esc(API)}" data-post="{esc(slug)}" data-lang="{lang}" data-owner="{esc(SITE['name'])}"{data}>
-<div class="react"><button type="button" class="like" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z"/></svg>{u['like']} <span class="n"></span></button><span class="small views"></span></div>
+<div class="react"><button type="button" class="like" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z"/></svg>{u['like']} <span class="n"></span></button><button type="button" class="copy" aria-live="polite">{u['copy']}</button><span class="small views"></span></div>
 <h2 lang="en">Leave your thoughts</h2><ul></ul>
 <form><label>{u['msg']}<textarea name="text" rows="4" maxlength="1000" required></textarea></label><label>{u['name']}<input name="name" maxlength="60" autocomplete="nickname"></label>
+<div class="notify" hidden><label class="tick"><input type="checkbox" name="notify">{u['notify']}</label><div class="mail" hidden><label>{u['email']}<input type="email" name="email" maxlength="120" autocomplete="email" disabled required></label><p class="small">{u['private']}</p></div></div>
 <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><button>{u['send']}</button><p class="say" role="status"></p></form></section><script src="@@/theme/echo.js?v={VER}" defer></script>"""
 
 
