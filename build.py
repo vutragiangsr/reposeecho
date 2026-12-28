@@ -4,6 +4,8 @@ import datetime, hashlib, html, io, os, re, shutil, sys
 from pathlib import Path
 from urllib.parse import quote
 import markdown, yaml
+from markdown.inlinepatterns import InlineProcessor
+from xml.etree import ElementTree
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent
@@ -94,6 +96,18 @@ def strip_gps():
             print(f"  đã xoá vị trí chụp trong {f.relative_to(ROOT)}")
 
 
+class Highlight(markdown.Extension):
+    """==chữ== là tô vàng, ==chữ=={pink} là tô màu khác. Trang viết bài có nút cho việc này."""
+    class Mark(InlineProcessor):
+        def handleMatch(self, m, data):
+            el = ElementTree.Element("mark", {"data-c": m[2] or "yellow"})
+            el.text = m[1]
+            return el, m.start(0), m.end(0)
+
+    def extendMarkdown(self, md):
+        md.inlinePatterns.register(self.Mark(r"(?<!=)==(?![\s=])(.+?)(?<![\s=])==(?!=)(?:\{(%s)\})?" % "|".join(COLORS), md), "highlight", 75)
+
+
 def media(folder, name, slug):
     src = (folder / name).resolve()
     if not src.is_file() or not src.is_relative_to(folder.resolve()):
@@ -124,7 +138,7 @@ def load_posts():
                 continue
             if not meta.get("title") or meta.get("category") not in CATS or not isinstance(meta.get("date"), datetime.date):
                 stop(f"posts/{folder.name}/{lang}.md: cần title, date (vd. 2026-12-29) và category là một trong: {', '.join(CATS)}")
-            conv = markdown.Markdown(extensions=["extra", "nl2br", "toc"])
+            conv = markdown.Markdown(extensions=["extra", "nl2br", "toc", Highlight()])
             body = conv.convert(body)
             body = re.sub(r'(<img[^>]*?src=")(?![a-z]+:|/)([^"]+)"', lambda m: f'{m[1]}@@/{esc(media(folder, html.unescape(m[2]), folder.name))}"', body)
             plain = html.unescape(re.sub(r"<[^>]+>", " ", body)).split()
@@ -343,7 +357,7 @@ def main():
             page_ = re.sub(r"<head(?:\s[^>]*)?>(?:\s*<meta charset[^>]*>)?", lambda m: m[0] + tags, page_ if hit else page_ + bar, count=1, flags=re.I)
             f.write_text(page_, encoding="utf-8")
         meta, body = read_md(ROOT / "pages" / f"about.{lang}.md")
-        page(lang, "about/", meta["title"], heading(meta["title"]), f'<div class="paper"><div class="text">{markdown.markdown(body, extensions=["extra"])}</div></div>', here="about/", banner=True)
+        page(lang, "about/", meta["title"], heading(meta["title"]), f'<div class="paper"><div class="text">{markdown.markdown(body, extensions=["extra", Highlight()])}</div></div>', here="about/", banner=True)
     write("index.html", '<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=vi/index.html"><title>' + esc(SITE["name"]) + '</title>' + share("vi", "index.html", SITE["name"], "") + '<a href="vi/index.html">Tiếng Việt</a> <a href="en/index.html">English</a></html>')
     (OUT / ".nojekyll").touch()
     print(f"✓ {len(posts)} bài viết, {len(notes)} ghi chú → {OUT / 'index.html'}")

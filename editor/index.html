@@ -33,8 +33,11 @@ main{padding:0 40px 80px;min-width:0}
 #cover.has{border:1px solid var(--line)}#cover img{display:block;width:100%;max-height:380px;object-fit:cover}#cover .ops{position:absolute;right:12px;top:12px;display:flex;gap:6px}#cover:not(.has) .ops{position:static;margin-top:8px}#cover .in{padding:20px}
 body.drag #cover,body.drag #body{outline:3px solid var(--blue)}
 #title{width:100%;border:0;outline:0;font:500 38px/1.2 var(--serif);padding:0;background:none}
-.fmt{display:flex;gap:6px;margin:16px 0 8px}.fmt .b{padding:3px 13px;font-size:13.5px}
+.fmt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:16px 0 8px}.fmt .b{padding:3px 13px;font-size:13.5px}
 #body{width:100%;border:0;outline:0;resize:none;font-size:16.5px;line-height:1.8;min-height:300px;padding:6px 0;background:none;border-radius:8px}
+.ed{position:relative}#body{display:block;overflow:hidden}
+#tint{position:absolute;inset:0;pointer-events:none;color:transparent;font-size:16.5px;line-height:1.8;padding:6px 0;white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden}#tint mark{color:inherit;padding:0;border-radius:5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}#tint i{font-style:normal;background:rgba(255,255,255,.68)}
+.hls{display:inline-flex;align-items:center;gap:7px;padding:0 4px}.hls button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.14);padding:0;cursor:pointer;background:#fff}.hls button:hover{border-color:#555}.hls .off{position:relative;overflow:hidden}.hls .off::after{content:"";position:absolute;left:-2px;right:-2px;top:10px;height:1.5px;background:#c33;transform:rotate(-45deg)}
 #title::placeholder,#body::placeholder{color:#767676}
 .shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.shots img{height:72px;border-radius:12px;border:1px solid var(--line)}
 .end{border-top:1px solid var(--line);margin-top:40px;padding-top:14px;font-size:14px;color:var(--soft);display:flex;gap:10px;flex-wrap:wrap}
@@ -47,8 +50,8 @@ body.drag #cover,body.drag #body{outline:3px solid var(--blue)}
 <div class="lang" role="group" aria-label="Ngôn ngữ"><button data-l="vi" aria-pressed="true">Tiếng Việt</button><button data-l="en" aria-pressed="false">English</button></div></div>
 <div id="cover"></div>
 <input id="title" aria-label="Tên bài" autocomplete="off">
-<div class="fmt"><button class="b" data-f="h">Mục mới</button><button class="b" data-f="b"><b>Đậm</b></button><button class="b" data-f="i"><i>Nghiêng</i></button><button class="b" data-f="q">Trích dẫn</button><button class="b" data-f="img">Chèn ảnh</button></div>
-<textarea id="body" aria-label="Nội dung"></textarea><div class="shots"></div>
+<div class="fmt"><button class="b" data-f="h">Mục mới</button><button class="b" data-f="b"><b>Đậm</b></button><button class="b" data-f="i"><i>Nghiêng</i></button><button class="b" data-f="q">Trích dẫn</button><span class="hls" role="group" aria-label="Tô màu"></span><button class="b" data-f="img">Chèn ảnh</button></div>
+<div class="ed"><textarea id="body" aria-label="Nội dung"></textarea><div id="tint" aria-hidden="true"></div></div><div class="shots"></div>
 <div class="end"><button class="b" id="pcmt">Lời nhắn của bài</button><button class="b" id="unpublish">Gỡ khỏi trang</button><button class="b" id="del">Xoá bài</button></div></div>
 <div class="page" id="settings" hidden><div class="tools"><span id="sstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="spreview">Lưu và xem trước</button><button class="b dark" id="spublish">Đăng thay đổi</button></div><div id="smsg" class="msg" role="alert"></div><form id="sform" autocomplete="off"></form></div>
 <div class="page" id="note" hidden><div class="tools"><span id="nstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="npreview">Xem trước</button><button class="b dark" id="npublish">Đăng</button></div><div id="nmsg" class="msg" role="alert"></div>
@@ -82,7 +85,31 @@ function state(t) {
   $("#state").textContent = t || (dirty ? "Chưa lưu" : !post.slug ? "Bài mới" : post.draft ? "Bản nháp, đã lưu trên máy" : "Đang trên trang, đã lưu");
   $("#publish").textContent = post.draft ? "Đăng" : "Đăng bản sửa"; $("#unpublish").hidden = post.draft; $("#del").hidden = $("#pcmt").hidden = !post.slug;
 }
-const grow = () => { const y = scrollY, b = $("#body"); b.style.height = "auto"; b.style.height = b.scrollHeight + "px"; scrollTo(0, y); };
+const grow = () => { const y = scrollY, b = $("#body"); b.style.height = "auto"; b.style.height = b.scrollHeight + "px"; scrollTo(0, y); tint(); };
+// tô màu: trong file là ==chữ== (vàng) hoặc ==chữ=={pink}. Lớp #tint nằm trên ô viết, chỉ vẽ màu và làm mờ ký hiệu
+const HL = () => /(?<!=)==(?![\s=])((?:(?!\n[ \t]*\n)[^])+?)(?<![\s=])==(?!=)(?:\{(yellow|green|blue|pink|purple)\})?/g;
+const HUES = { yellow: "Vàng", green: "Xanh lá", blue: "Xanh dương", pink: "Hồng", purple: "Tím" };
+function tint() {
+  const t = $("#body").value, out = []; let at = 0;
+  for (const m of t.matchAll(HL())) {
+    const k = el("mark", {}, el("i", { textContent: "==" }), m[1], el("i", { textContent: m[0].slice(2 + m[1].length) }));
+    k.style.background = `var(--${m[2] || "yellow"})`; out.push(t.slice(at, m.index), k); at = m.index + m[0].length;
+  }
+  $("#tint").replaceChildren(...out, t.slice(at) + "\n");
+}
+function paint(hue) {   // chọn lại đúng màu đang có, hoặc hue rỗng: bỏ màu
+  const b = $("#body"), v = b.value; let a = b.selectionStart, z = b.selectionEnd; const caret = a === z;
+  while (a < z && /\s/.test(v[a])) a++; while (z > a && /\s/.test(v[z - 1])) z--;
+  if (!caret && a === z) return b.focus();
+  for (const m of v.matchAll(HL())) { const s = m.index, e = s + m[0].length; if (caret ? s < a && e > a : s < z && e > a) { a = Math.min(a, s); z = Math.max(z, e); } }
+  const old = v.slice(a, z), plain = old.replace(HL(), "$1"), tail = hue === "yellow" ? "" : `{${hue}}`;
+  if (!hue && plain === old) return b.focus();
+  if (!old) { insert(`==chữ==${tail}`, a, z); return b.setSelectionRange(a + 2, a + 5); }
+  // mỗi dòng một dấu, chừa lại dấu đầu dòng của mục, danh sách, trích dẫn
+  const wrap = l => { const [, lead, text, end] = l.match(/^(\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)*)(.*?)(\s*)$/); return !text || /^!\[[^\]]*\]\([^)]*\)$/.test(text) ? l : `${lead}==${text}==${tail}${end}`; };
+  const next = hue ? plain.split("\n").map(wrap).join("\n") : plain, put = next === old ? plain : next;
+  insert(put, a, z); b.setSelectionRange(a, a + put.length);
+}
 function shots() {
   const names = post.slug ? [...post[lang].body.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map(m => m[1]).filter(n => !/^[a-z]+:/i.test(n)) : [];
   if ($(".shots").dataset.k === post.slug + names) return; $(".shots").dataset.k = post.slug + names;
@@ -158,6 +185,10 @@ $("#date").onchange = e => { if (e.target.value) { post.date = e.target.value; t
 $("#category").onchange = e => { post.category = localStorage.cat = e.target.value; touch(); };
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.l; fill(); });
 
+$(".hls").replaceChildren(...Object.entries(HUES).map(([k, n]) => { const b = el("button", { type: "button", title: `Tô ${n.toLowerCase()}${k === "yellow" ? " (Cmd/Ctrl+Shift+H)" : ""}`, onclick: () => paint(k) }); b.dataset.h = k; b.setAttribute("aria-label", `Tô ${n.toLowerCase()}`); b.style.background = `var(--${k})`; return b; }),
+  el("button", { type: "button", className: "off", title: "Bỏ màu", ariaLabel: "Bỏ màu", onclick: () => paint("") }));
+$(".hls").onmousedown = e => e.preventDefault();   // giữ nguyên chữ đang bôi chọn
+$("#body").addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "h") { e.preventDefault(); paint("yellow"); } });
 function insert(text, from, to) { const b = $("#body"); b.focus(); b.setSelectionRange(from ?? b.selectionStart, to ?? b.selectionEnd); if (!document.execCommand("insertText", false, text)) { b.setRangeText(text, b.selectionStart, b.selectionEnd, "end"); b.dispatchEvent(new Event("input")); } }
 document.querySelectorAll("[data-f]").forEach(x => x.onclick = () => {
   const b = $("#body"), f = x.dataset.f, a = b.selectionStart, z = b.selectionEnd, t = b.value.slice(a, z); if (f === "img") return choose(false);
