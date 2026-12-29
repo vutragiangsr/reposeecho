@@ -213,6 +213,8 @@ def load_notes():
         if n["named"]:  # đổi tên trong trang viết bài thì đổi luôn trong ghi chú
             for rx, v in ((r"(<title[^>]*>).*?(</title>)", n["title"]), (r"(<h1[^>]*>).*?(</h1>)", n["title"]), (r'(<span class="course">).*?(</span>)', n["course"])):
                 t = re.sub(rx, lambda m: m[1] + esc(v) + m[2], t, count=1, flags=re.S | re.I)
+        if re.search(r"^\.text\{background:color-mix", t, re.M):  # bản xuất cũ của Study Notes: tên .text trùng với chữ trong công thức KaTeX
+            t = re.sub(r"^\.text[{,].*$", lambda m: re.sub(r"\.text(?=[ ,{])", ".note", m[0]), t, flags=re.M).replace('<div class="text">', '<div class="note">')
         notes.append(dict(n, id=f.relative_to(ROOT / "notes").with_suffix("").as_posix(), slug=slug, html=t))
     return arrange(sorted(notes, key=lambda n: (n["date"], n["slug"]), reverse=True), load_order(PREVIEW)["notes"], "id")
 
