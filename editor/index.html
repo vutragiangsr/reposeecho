@@ -15,7 +15,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .tree details details{margin-left:12px}.tree .kids{margin-left:12px;border-left:1px solid var(--line);padding-left:6px}.tree .none{padding:6px 10px}.list .p.n{grid-template-columns:minmax(0,1fr)!important}
 .side-b{display:flex;justify-content:space-between;width:100%;border:0;background:none;border-radius:12px;padding:8px 10px;font-weight:700;font-size:14.5px;cursor:pointer;text-align:left}.side-b:hover{background:#f6f6f6}.side-b[aria-current=true]{background:#f0f0f0}#badge{background:var(--pink);border-radius:99px;padding:0 9px;font-size:13px}#badge:empty{display:none}
 .ord{display:grid;gap:8px;margin:0 0 14px}.ord .o{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 10px 8px 14px;cursor:grab;user-select:none;-webkit-user-select:none}.ord .o:hover{border-color:#bbb}.ord .o.up{cursor:grabbing;border-color:#111;box-shadow:0 6px 20px rgba(0,0,0,.12)}
-.ord .grip{color:#aaa;touch-action:none;padding:6px 2px;line-height:1}.ord .t{flex:1;min-width:0}.ord .t strong{display:block;overflow-wrap:anywhere}.o .b,.ohead .b{padding:3px 11px}.ohead{display:flex;align-items:center;gap:8px;margin:18px 0 8px}.ohead b{flex:1;font-size:17px}.intro{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}.intro label{font-size:13.5px;color:var(--soft)}.intro textarea{display:block;width:100%;min-height:92px;resize:vertical;field-sizing:content;border:1px solid #ccc;border-radius:14px;padding:8px 14px;background:#fff;color:#111;font-size:15px;line-height:1.6;margin-top:4px}@media(max-width:1000px){.intro{grid-template-columns:1fr}}#order h2{display:flex;align-items:center;gap:12px;margin-bottom:4px}#order h2 .b{margin-left:auto;font-family:var(--sans,inherit)}
+.ord .grip{color:#aaa;touch-action:none;padding:6px 2px;line-height:1}.ord .t{flex:1;min-width:0}.ord .t strong{display:block;overflow-wrap:anywhere}.o .b,.ohead .b{padding:3px 11px}.ohead{display:flex;align-items:center;gap:8px;margin:18px 0 8px}.ohead b{flex:1;font-size:17px}.grp{border:1px solid var(--line);border-radius:22px;padding:14px 18px 6px;margin:0 0 16px;background:#fafafa}.ghead{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.ghead label{flex:1;min-width:150px;font-size:13.5px;color:var(--soft)}.ghead input{display:block;width:100%;border:1px solid #ccc;border-radius:99px;padding:5px 14px;background:#fff;color:#111;font-size:15px;font-weight:600;margin-top:4px}.ghead .b{padding:3px 11px}.ohead select{border:1px solid var(--line);border-radius:99px;padding:4px 12px;background:#fff;font-size:14px;max-width:210px}.intro{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}.intro label{font-size:13.5px;color:var(--soft)}.intro textarea{display:block;width:100%;min-height:92px;resize:vertical;field-sizing:content;border:1px solid #ccc;border-radius:14px;padding:8px 14px;background:#fff;color:#111;font-size:15px;line-height:1.6;margin-top:4px}@media(max-width:1000px){.intro{grid-template-columns:1fr}}#order h2{display:flex;align-items:center;gap:12px;margin-bottom:4px}#order h2 .b{margin-left:auto;font-family:var(--sans,inherit)}
 .say1{border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:14px}.say1.wait{background:rgba(255,204,0,.12)}.say1 p{margin:0 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}.say1 textarea,#key{width:100%;border:1px solid #ccc;border-radius:14px;padding:8px 14px;background:#fff;font-size:15.5px;margin:12px 0 8px}.say1 .row{display:flex;flex-wrap:wrap;gap:8px}
 #fstate{display:flex;flex-wrap:wrap;gap:8px}#fstate [aria-pressed=true]{background:#111;color:#fff;border-color:#111}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0 22px}.filters label{display:grid;gap:4px;font-size:13.5px;color:var(--soft);min-width:0}.filters select,.filters input{width:100%;height:38px;border:1px solid #ccc;border-radius:99px;padding:5px 14px;background:#fff;color:var(--ink);font-size:14.5px}.in-post{margin:8px 0 18px 12px}
 #note label{display:grid;gap:4px;font-size:13.5px;color:var(--soft);margin-bottom:14px}#note input{border:1px solid #ccc;border-radius:14px;padding:8px 14px;font-size:15.5px;color:var(--ink);background:#fff}.page h1{font-size:32px;margin:6px 0 18px}
@@ -120,7 +120,7 @@ const branch = (key, name, count, ...kids) => {
 };
 const kids = a => el("div", { className: "kids" }, ...(a.length ? a : [el("div", { className: "small none", textContent: "Chưa có bài" })]));
 const when = x => { const sub = el("span", { className: "small" }, x.date.split("-").reverse().map(Number).join("/") + " "); if (x.draft) sub.append(el("span", { className: "draft", textContent: "nháp" })); return sub; };
-let items = { posts: [], notes: [] };
+let items = { posts: [], notes: [] }; const inGroup = c => items.about?.[c]?.group || "";
 async function list() {
   items = await api("list");
   const one = x => {
@@ -132,9 +132,11 @@ async function list() {
   const cats = Object.entries(BOOT.cats).map(([k, v]) => { const a = items.posts.filter(p => p.category === k); return branch("c:" + k, v, a.length, kids(a.map(one))); });
   const lost = items.posts.filter(p => !(p.category in BOOT.cats)); if (lost.length) cats.push(branch("c:", "Chưa xếp mục", lost.length, kids(lost.map(one))));
   const courses = [...new Set(items.notes.map(n => n.course))];
+  const leaf = c => { const a = items.notes.filter(n => n.course === c); return branch("n:" + c, c, a.length, kids(a.map(nb))); };
+  const tree = [...(items.groups || []).flatMap(g => { const a = courses.filter(c => inGroup(c) === g.id); return a.length ? [branch("g:" + g.id, g.vi || g.en, a.length, ...a.map(leaf))] : []; }), ...courses.filter(c => !inGroup(c)).map(leaf)];
   $("#courses").replaceChildren(...courses.map(c => el("option", { value: c })));
   const addH = el("button", { className: "b", textContent: "＋ Thêm file HTML", style: "margin:6px 8px 0 20px;font-size:13.5px;padding:4px 14px", onclick: () => pickHtml(null) });
-  $("#posts").replaceChildren(branch("posts", "Bài viết", items.posts.length, ...cats), branch("notes", "Ghi chú", items.notes.length, ...courses.map(c => { const a = items.notes.filter(n => n.course === c); return branch("n:" + c, c, a.length, kids(a.map(nb))); }), addH));
+  $("#posts").replaceChildren(branch("posts", "Bài viết", items.posts.length, ...cats), branch("notes", "Ghi chú", items.notes.length, ...tree, addH));
   mark(); return items;
 }
 function touch() { dirty = true; serial++; state(); clearTimeout(timer); timer = setTimeout(guard(flush), 1200); }
@@ -266,11 +268,24 @@ function odraw() {
   const intro = c => { const v = { vi: "", en: "", ...items.about[c] }; let wait, sent = JSON.stringify(v);
     const go = () => { clearTimeout(wait); if (JSON.stringify(v) === sent) return; sent = JSON.stringify(v); asave({ course: c, ...v }); };
     return el("div", { className: "intro" }, ...[["vi", "Giới thiệu môn (tiếng Việt)"], ["en", "Tiếng Anh, để trống thì dùng bản tiếng Việt"]].map(([l, t]) => el("label", {}, t, el("textarea", { value: v[l], lang: l, maxLength: 1500, oninput: e => { v[l] = e.target.value; ostate("Chưa lưu"); clearTimeout(wait); wait = setTimeout(go, 1000); }, onchange: go })))); };
+  const groups = items.groups || [], gname = g => g.vi || g.en;
+  const pick = c => el("select", { ariaLabel: "Nhóm của " + c, onchange: e => { const v = e.target.value, name = v === "+" ? prompt("Tên nhóm mới, ví dụ: Nghiên cứu")?.trim() : ""; if (v === "+" && !name) return e.target.value = inGroup(c); gact("group-set", { course: c, group: v === "+" ? "" : v, new: name }); } },
+    el("option", { value: "", textContent: "Không có nhóm" }), ...groups.map(g => el("option", { value: g.id, textContent: gname(g), selected: g.id === inGroup(c) })), el("option", { value: "+", textContent: "＋ Nhóm mới…" }));
+  const sect = c => el("section", {}, el("div", { className: "ohead" }, el("b", { textContent: c }), pick(c), ...(courses.filter(x => inGroup(x) === inGroup(c)).length > 1 ? ud("section", c, saveN) : [])), intro(c), el("div", { className: "ord" }, ...items.notes.filter(n => n.course === c).map(n => row(n.id, n.title, when(n), saveN))));
+  const gsave = () => gact("groups-save", { groups: [...document.querySelectorAll("#onotes .grp")].map(b => items.groups.find(g => g.id === b.dataset.g)) });
+  const gbox = g => {
+    const name = (l, t) => el("label", {}, t, el("input", { value: g[l], maxLength: 80, onchange: async e => { const was = g[l]; g[l] = e.target.value.trim(); if (!g.vi && !g.en) { e.target.value = g[l] = was; return osay("Nhóm cần có tên.", true); }
+      if (await gact("groups-save", { groups: items.groups }, true)) document.querySelectorAll("#onotes option").forEach(o => { if (o.value === g.id) o.textContent = gname(g); }); } }));
+    const mine = courses.filter(c => inGroup(c) === g.id);
+    const b = el("div", { className: "grp" }, el("div", { className: "ghead" }, name("vi", "Tên nhóm"), name("en", "Tên tiếng Anh, có thể để trống"), ...(groups.length > 1 ? ud(".grp", gname(g), gsave) : []),
+      el("button", { type: "button", className: "b", textContent: "Xoá nhóm", onclick: () => (!mine.length || confirm(`Xoá nhóm "${gname(g)}"? ${mine.length} môn bên trong vẫn còn, chỉ trở về chưa có nhóm.`)) && gact("groups-save", { groups: items.groups.filter(x => x.id !== g.id) }) })),
+      el("div", { className: "gs" }, ...(mine.length ? mine.map(sect) : [el("p", { className: "small", textContent: "Chưa có môn nào. Chọn nhóm này ở ô cạnh tên môn." })]))); b.dataset.g = g.id; return b; };
   $("#olist").replaceChildren(
     head("Bài viết", "posts"), el("p", { className: "small", textContent: "Kéo để đổi chỗ, hoặc bấm ↑ ↓. Trang chủ và từng chuyên mục đều theo thứ tự này. Bài mới sau này tự chen vào theo ngày." }),
     el("div", { className: "ord", id: "oposts" }, ...items.posts.map(p => row(p.slug, p.title, lead(p, BOOT.cats[p.category] || "Chưa xếp mục"), saveP))), ...(items.posts.length ? [] : [el("p", { className: "small", textContent: "Chưa có bài" })]),
-    head("Ghi chú", "notes"), el("p", { className: "small", textContent: "Kéo trong từng môn. Bấm ↑ ↓ cạnh tên môn để đổi chỗ cả môn. Ghi chú mới sau này đứng cuối môn của nó. Đoạn giới thiệu hiện dưới tên môn trên trang Ghi chú." }),
-    el("div", { id: "onotes" }, ...courses.map(c => el("section", {}, el("div", { className: "ohead" }, el("b", { textContent: c }), ...(courses.length > 1 ? ud("section", c, saveN) : [])), intro(c), el("div", { className: "ord" }, ...items.notes.filter(n => n.course === c).map(n => row(n.id, n.title, when(n), saveN)))))), ...(courses.length ? [] : [el("p", { className: "small", textContent: "Chưa có bài" })]));
+    head("Ghi chú", "notes"), el("p", { className: "small", textContent: "Kéo trong từng môn. Bấm ↑ ↓ cạnh tên môn để đổi chỗ cả môn. Muốn gom nhiều môn lại thì thêm nhóm, rồi chọn nhóm cạnh tên môn; nhóm trống không hiện trên trang. Ghi chú mới sau này đứng cuối môn của nó. Đoạn giới thiệu hiện dưới tên môn trên trang Ghi chú." }),
+    el("button", { type: "button", className: "b", id: "gnew", textContent: "＋ Thêm nhóm khoá", onclick: () => { const vi = prompt("Tên nhóm, ví dụ: Nghiên cứu")?.trim(); if (vi) gact("groups-save", { groups: [...groups, { vi, en: "" }] }); } }),
+    el("div", { id: "onotes" }, ...groups.map(gbox), el("div", { className: "gs" }, ...(groups.length && courses.some(c => !inGroup(c)) ? [el("p", { className: "small", textContent: "Chưa xếp nhóm" })] : []), ...courses.filter(c => !inGroup(c)).map(sect))), ...(courses.length ? [] : [el("p", { className: "small", textContent: "Chưa có bài" })]));
   ostate();
 }
 function grab(e, o, save) {
@@ -289,6 +304,11 @@ async function osave(kind, ids) {
   const n = ++oserial; osay(""); ostate("Đang lưu…");
   try { await run(() => api("order-save", { kind, ids })); if (n !== oserial) return; await run(list); if (n !== oserial) return; if (ids.length) { ostate(); document.querySelectorAll("#order h2 .b").forEach((b, i) => b.hidden = !items.manual[i ? "notes" : "posts"]); } else odraw(); }
   catch (e) { osay(e.message, true); await list().then(odraw, () => {}); }
+}
+async function gact(path, d, quiet) {   // quiet: đang gõ tên nhóm, đừng vẽ lại kẻo mất con trỏ
+  osay(""); ostate("Đang lưu…");
+  try { await run(() => api(path, d)); const g = items.groups; await run(list); if (quiet && g) { items.groups.forEach(x => Object.assign(g.find(y => y.id === x.id) || {}, x)); items.groups = items.groups.map(x => g.find(y => y.id === x.id) || x); ostate(); } else odraw(); return true; }
+  catch (e) { await list().then(odraw, () => {}); osay(e.message, true); }
 }
 async function asave(d) { osay(""); ostate("Đang lưu…"); try { const r = await run(() => api("about-save", d)); items.about = r.about; items.unsent = r.unsent; ostate(); } catch (e) { ostate("Chưa lưu"); osay(e.message, true); } }
 async function oact(path, wait) { const btns = document.querySelectorAll("#order .tools .b"); btns.forEach(b => b.disabled = true); osay(""); ostate(wait); try { return await run(() => api(path)); } catch (e) { osay(e.message, true); } finally { btns.forEach(b => b.disabled = false); ostate(); } }

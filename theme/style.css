@@ -95,3 +95,4 @@ span[data-c=red]{color:#d12f26}span[data-c=orange]{color:#b85f00}span[data-c=gre
 .math.block{display:block;margin:1em 0;text-align:center;overflow-x:auto;overflow-y:hidden}.math .katex-display{margin:0}
 .katex .text{font-size:inherit;line-height:inherit;max-width:none}
 .group .about{white-space:pre-line;color:#444;margin:0 0 14px}
+.group h3{margin:0 0 6px;font:500 24px var(--serif)}.topic{font:500 30px var(--serif);margin:44px 0 16px}.topic:first-child{margin-top:0}

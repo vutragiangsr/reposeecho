@@ -321,7 +321,7 @@ def delete(slug):
 
 # ---------- thứ tự bài ----------
 def write_order(name, o):
-    (ROOT / name).write_text("# Thứ tự bài và lời giới thiệu môn, sửa trong trang viết bài → Sắp xếp bài. Để trống thứ tự thì xếp theo ngày.\n" + yaml.safe_dump(o, allow_unicode=True, sort_keys=False, width=10**6), encoding="utf-8")
+    (ROOT / name).write_text("# Thứ tự bài, nhóm khoá và lời giới thiệu, sửa trong trang viết bài → Sắp xếp bài. Để trống thứ tự thì xếp theo ngày.\n" + yaml.safe_dump(o, allow_unicode=True, sort_keys=False, width=10**6), encoding="utf-8")
 
 
 def public_order():
@@ -330,7 +330,8 @@ def public_order():
     shown = [x for x in notes() if not x["draft"]]
     live = dict(posts={x["slug"] for x in listing() if not x["draft"] and not x.get("broken")}, notes={x["id"] for x in shown})
     names = {x["course"] for x in shown}
-    return dict({k: [x for x in o[k] if x in v] for k, v in live.items()}, courses={c: v for c, v in o["courses"].items() if c in names})
+    return dict({k: [x for x in o[k] if x in v] for k, v in live.items()}, courses={c: v for c, v in o["courses"].items() if c in names},
+                groups=[g for g in o["groups"] if any(v["group"] == g["id"] for c, v in o["courses"].items() if c in names)])
 
 
 def sync_order():
@@ -342,7 +343,7 @@ def sync_order():
 
 def everything():
     o = load_order(True)
-    return dict(posts=listing(), notes=notes(), about=o["courses"], manual={k: bool(o[k]) for k in ("posts", "notes")}, unsent=public_order() != load_order())
+    return dict(posts=listing(), notes=notes(), about=o["courses"], groups=o["groups"], manual={k: bool(o[k]) for k in ("posts", "notes")}, unsent=public_order() != load_order())
 
 
 def save_order(d):
@@ -359,9 +360,56 @@ def save_about(d):
     if c not in {n["course"] for n in notes()}:
         raise Oops("Không tìm thấy môn này.")
     text = {l: re.sub(r"\n{3,}", "\n\n", str(d.get(l) or "").replace("\r\n", "\n").strip()) for l in LANGS}
-    o["courses"].pop(c, None)
-    if any(text.values()):
-        o["courses"][c] = text
+    put_course(o, c, **text)
+    return everything()
+
+
+def put_course(o, c, **new):
+    v = dict(vi="", en="", group="") | o["courses"].pop(c, {}) | new
+    if any(v.values()):
+        o["courses"][c] = v
+    write_order(".order.yaml", o)
+
+
+def set_group(d):
+    """Xếp một khoá vào nhóm. Có "new" thì tạo nhóm mới tên đó rồi xếp vào."""
+    o, c, g, new = load_order(True), str(d["course"]), str(d.get("group") or ""), " ".join(str(d.get("new") or "").split())
+    if c not in {n["course"] for n in notes()}:
+        raise Oops("Không tìm thấy môn này.")
+    if new:
+        same = next((x["id"] for x in o["groups"] if new.lower() in (x["vi"].lower(), x["en"].lower())), "")
+        g = same or new_group(o, new)
+    if g and g not in {x["id"] for x in o["groups"]}:
+        raise Oops("Không tìm thấy nhóm này.")
+    put_course(o, c, group=g)
+    return everything()
+
+
+def new_group(o, vi, en=""):
+    ids, base = {x["id"] for x in o["groups"]}, slugify(vi or en)
+    g = next(x for x in (base, *(f"{base}-{n}" for n in range(2, len(ids) + 3))) if x not in ids)
+    o["groups"].append(dict(id=g, vi=vi, en=en))
+    return g
+
+
+def save_groups(d):
+    """Tên và thứ tự các nhóm. Nhóm không còn trong danh sách là bị xoá, khoá bên trong trở về chưa có nhóm."""
+    o, old = load_order(True), load_order(True)["groups"]
+    o["groups"] = []
+    for g in d["groups"]:
+        vi, en = (" ".join(str(g.get(l) or "").split()) for l in LANGS)
+        if not vi and not en:
+            raise Oops("Nhóm cần có tên.")
+        if any(x["id"] == g.get("id") for x in old) and not any(x["id"] == g["id"] for x in o["groups"]):
+            o["groups"].append(dict(id=g["id"], vi=vi, en=en))
+        elif not g.get("id"):
+            o["groups"].append(dict(id="", vi=vi, en=en))
+    for x in [x for x in o["groups"] if not x["id"]]:
+        o["groups"].remove(x)
+        new_group(o, x["vi"], x["en"])
+    keep = {x["id"] for x in o["groups"]}
+    o["courses"] = {c: dict(v, group=v["group"] if v["group"] in keep else "") for c, v in o["courses"].items()}
+    o["courses"] = {c: v for c, v in o["courses"].items() if any(v.values())}
     write_order(".order.yaml", o)
     return everything()
 
@@ -556,6 +604,8 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/list": r = everything()
                 elif path == "/api/order-save": r = save_order(d)
                 elif path == "/api/about-save": r = save_about(d)
+                elif path == "/api/group-set": r = set_group(d)
+                elif path == "/api/groups-save": r = save_groups(d)
                 elif path == "/api/order-preview":
                     build(); r = {}
                 elif path == "/api/order-publish": r = publish_order()

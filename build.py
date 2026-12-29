@@ -18,12 +18,12 @@ UI = {
                thanks="Cảm ơn bạn! Lời nhắn sẽ hiện sau khi được duyệt.", fail="Chưa gửi được. Bạn thử lại sau nhé.",
                full="Xem cả ảnh", latest="Ghi chú gần đây", notes="Ghi chú", about="Về mình", notes_about="Ghi chú các bài mình học, xếp theo môn.",
                only="Chỉ có tiếng Anh", notice="Bài này chỉ có bản tiếng Anh.", more="Bài khác", cats="Chuyên mục",
-               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
+               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", other="Khác", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
     "en": dict(home="Home", like="Like", reads="reads", read1="read", name="Name (optional)", msg="Your message", send="Send", anon="Anonymous", mine="not counting you", copy="Copy link", copied="Link copied", notify="Email me when there is a reply", email="Your email", private="Your email is never shown on the site. You get one email, then the address is deleted.",
                thanks="Thank you! Your message will appear once it is approved.", fail="That didn't send. Please try again later.",
                full="View full image", latest="Recent notes", notes="Notes", about="About", notes_about="Notes from what I study, grouped by course.",
                only="Vietnamese only", notice="This post is only available in Vietnamese.", more="More posts", cats="Categories",
-               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", empty="Nothing here yet.", back="← All notes"),
+               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", other="Other", empty="Nothing here yet.", back="← All notes"),
 }
 esc = lambda s: html.escape(str(s), quote=True)
 SITE = yaml.safe_load((ROOT / "site.yaml").read_text(encoding="utf-8"))
@@ -137,8 +137,10 @@ def load_order(local=False):
     f = ROOT / ".order.yaml"
     f = f if local and f.exists() else ROOT / "order.yaml"
     d = (yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else None) or {}
-    return dict({k: [str(x) for x in d.get(k) or []] for k in ("posts", "notes")},
-                courses={str(c): {l: str(v.get(l) or "") for l in LANGS} for c, v in (d.get("courses") or {}).items()})
+    groups = [{"id": str(g["id"]), **{l: str(g.get(l) or "") for l in LANGS}} for g in d.get("groups") or []]
+    ids = {g["id"] for g in groups}
+    return dict({k: [str(x) for x in d.get(k) or []] for k in ("posts", "notes")}, groups=groups,
+                courses={str(c): dict({l: str(v.get(l) or "") for l in LANGS}, group=str(v.get("group") or "") if str(v.get("group") or "") in ids else "") for c, v in (d.get("courses") or {}).items()})
 
 
 def arrange(items, order, key):
@@ -373,7 +375,8 @@ def main():
     if BANNER.exists():
         save_image(BANNER.read_bytes(), OUT / "media" / "banner.webp", 2400)
     posts, notes = load_posts(), load_notes()
-    about = load_order(PREVIEW)["courses"]
+    order = load_order(PREVIEW)
+    about = order["courses"]
     newest = {n["id"] for n in sorted(notes, key=lambda n: n["date"], reverse=True)[:5]}  # trang chủ: 5 ghi chú mới nhất, theo thứ tự đã sắp
     for lang in LANGS:
         u = UI[lang]
@@ -384,11 +387,16 @@ def main():
             page(lang, f"category/{k}/", c[lang], heading(c[lang], c["about_" + lang]), grid([post_item(p, lang) for p in posts if p["cat"] == k], lang), c["about_" + lang], f"category/{k}/", True)
         for i in range(len(posts)):
             post_page(posts, i, lang)
-        groups = ""
+        box = {}  # nhóm → các khoá trong nhóm
+        in_group = lambda c: (about.get(c) or {}).get("group", "")
+        tag = "h3" if any(in_group(n["course"]) for n in notes) else "h2"
         for course in dict.fromkeys(n["course"] for n in notes):
             say = about.get(course) or {}
-            say = say.get(lang) or next(filter(None, say.values()), "")
-            groups += f'<section class="group"><h2>{esc(course)}</h2>' + (f'<p class="about">{esc(say)}</p>' if say else "") + '<ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["course"] == course) + "</ul></section>"
+            say = say.get(lang) or next((say[l] for l in LANGS if say.get(l)), "")
+            box[in_group(course)] = box.get(in_group(course), "") + f'<section class="group"><{tag}>{esc(course)}</{tag}>' + (f'<p class="about">{esc(say)}</p>' if say else "") + '<ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["course"] == course) + "</ul></section>"
+        # chưa xếp nhóm nào thì trang như cũ, không có tiêu đề nhóm
+        groups = "".join(f'<h2 class="topic">{esc(g[lang] or g["vi"] or g["en"])}</h2>' + box[g["id"]] for g in order["groups"] if g["id"] in box)
+        groups += (f'<h2 class="topic">{u["other"]}</h2>' if groups and "" in box else "") + box.get("", "")
         page(lang, "notes/", u["notes"], heading(u["notes"], u["notes_about"]), groups or grid([], lang), u["notes_about"], "notes/", True)
         for n in notes:  # giữ nguyên file của app, chỉ thêm link quay lại
             bar = f'<div style="padding:14px 28px;border-bottom:1px solid #e6e6e6;font-size:14.5px"><a style="color:#111" href="index.html">{u["back"]}</a></div>'
