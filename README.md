@@ -12,6 +12,7 @@ Bài tự lưu trên máy dưới dạng nháp cho tới khi bạn bấm Đăng.
 **Lời nhắn:** duyệt, trả lời, xoá ngay trong trang viết bài. Lần đầu cần dán khoá, trang sẽ hướng dẫn.
 **Cài đặt trang** (cuối cột trái): đổi tên trang, ảnh bìa, kiểu chữ, độ bo góc, chuyên mục và trang Who?.
 Ngày của bài chọn tuỳ ý, kể cả trong quá khứ. Bài được xếp theo ngày này, trừ khi bạn tự sắp ở mục **Sắp xếp bài** (kéo thả, rồi bấm **Đăng thay đổi**). Nhóm các khoá và lời giới thiệu dưới tên mỗi môn cũng ở đó.
+**Hashtag:** ô Hashtag có ở cả bài viết và ghi chú. Bấm vào một thẻ trên trang sẽ ra mọi bài cùng thẻ.
 Nếu GitHub Desktop tự mở sau khi bấm Đăng, bấm **Push origin** để hoàn tất.
 Bài đã xoá nằm trong thư mục ẩn `.trash`.
 
@@ -26,6 +27,7 @@ Tạo một thư mục trong `posts/`. Tên thư mục là địa chỉ của b�
 title: Tên bài
 date: 2026-12-29
 category: thoughts
+tags: [mưa, Đài-Loan]
 cover: anh-bia.jpg
 draft: true
 ---

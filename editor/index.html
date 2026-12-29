@@ -29,6 +29,7 @@ main{padding:0 40px 80px;min-width:0}
 #msg,.msg{border-radius:16px;padding:11px 18px;margin:0 0 16px;background:var(--green);font-size:15px}#msg.bad,.msg.bad{background:var(--pink)}#msg:empty,.msg:empty{display:none}
 .page{max-width:680px;margin:0 auto}
 .meta{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:8px 0 22px;font-size:13.5px;color:var(--soft)}.meta label{display:grid;gap:3px}
+.tagbox{margin:0 0 20px;font-size:13.5px;color:var(--soft)}.tagbox .in-t{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid #ccc;border-radius:20px;padding:5px 8px 5px 12px;background:#fff;margin-top:3px;cursor:text}.tagbox .chip{display:flex;align-items:center;gap:2px;background:#f0f0f0;color:#111;border-radius:99px;padding:1px 4px 1px 11px;font-size:14px}.tagbox .chip button{border:0;background:none;cursor:pointer;padding:0 6px;color:var(--soft)}.tagbox .in-t input,#note .tagbox .in-t input{flex:1;min-width:150px;border:0;outline:0;background:none;padding:3px 0;font-size:14.5px;color:#111}.tagbox .in-t:focus-within{border-color:#111}.tagbox .more{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}.tagbox .more button{border:0;background:none;padding:0;cursor:pointer;color:var(--soft)}.tagbox .more button:hover{color:#111;text-decoration:underline}
 .meta input,.meta select{border:1px solid #ccc;border-radius:99px;padding:5px 14px;background:#fff;color:var(--ink);font-size:14.5px;height:36px}
 .lang{margin-left:auto;padding:2px}.lang button{border:0;background:none;border-radius:99px;padding:4px 12px;cursor:pointer;color:var(--soft)}.lang button[aria-pressed=true]{background:#111;color:#fff;font-weight:700}
 #cover{position:relative;border:1.5px dashed #ccc;border-radius:var(--r);min-height:120px;display:grid;place-items:center;text-align:center;color:var(--soft);overflow:hidden;margin-bottom:26px}
@@ -52,6 +53,7 @@ body.drag #cover,body.drag #body{outline:3px solid var(--blue)}
 <div id="msg" role="alert"></div>
 <div class="meta"><label>Chuyên mục<select id="category"></select></label><label>Ngày<input id="date" type="date"></label>
 <div class="lang" role="group" aria-label="Ngôn ngữ"><button data-l="vi" aria-pressed="true">Tiếng Việt</button><button data-l="en" aria-pressed="false">English</button></div></div>
+<div class="tagbox" id="ptags"></div>
 <div id="cover"></div>
 <input id="title" aria-label="Tên bài" autocomplete="off">
 <div class="fmt" id="fmt" role="toolbar" aria-label="Định dạng">
@@ -65,6 +67,7 @@ body.drag #cover,body.drag #body{outline:3px solid var(--blue)}
 <div class="page" id="settings" hidden><div class="tools"><span id="sstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="spreview">Lưu và xem trước</button><button class="b dark" id="spublish">Đăng thay đổi</button></div><div id="smsg" class="msg" role="alert"></div><form id="sform" autocomplete="off"></form></div>
 <div class="page" id="note" hidden><div class="tools"><span id="nstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="npreview">Xem trước</button><button class="b dark" id="npublish">Đăng</button></div><div id="nmsg" class="msg" role="alert"></div>
 <h1>Ghi chú</h1><label>Tên bài<input id="ntitle"></label><label>Môn<input id="ncourse" list="courses"></label><datalist id="courses"></datalist><label style="max-width:200px">Ngày<input id="ndate" type="date"></label>
+<div class="tagbox" id="ntags"></div>
 <p class="small">Nội dung ghi chú sửa trong Study Notes. Sửa xong, xuất lại rồi bấm Thay file HTML.</p><div class="end"><button class="b" id="nreplace">Thay file HTML</button><button class="b" id="nunpublish">Gỡ khỏi trang</button><button class="b" id="ndel">Xoá ghi chú</button></div></div>
 <div class="page" id="order" hidden><div class="tools"><span id="ostate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="opreview">Xem trước</button><button class="b dark" id="opublish">Đăng thay đổi</button></div><div id="omsg" class="msg" role="alert"></div><div id="olist"></div></div>
 <div class="page" id="comments" hidden><div class="tools"><span id="cstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="creload">Tải lại</button></div><div id="cmsg" class="msg" role="alert"></div><h1>Lời nhắn</h1><div id="cbar" hidden><div id="fstate" role="group" aria-label="Trạng thái"></div><div class="filters"><label>Thư mục<select id="fcat"></select></label><label>Bài<select id="fpost"></select></label><label>Cách xem<select id="fsort"><option value="new">Mới nhất trước</option><option value="old">Cũ nhất trước</option><option value="tree">Gom theo thư mục và bài</option></select></label><label>Tìm<input id="fq" type="search" placeholder="Tên, nội dung…"></label></div></div><div id="clist"></div></div></main>
@@ -92,7 +95,25 @@ const say = (t = "", bad = false) => { $("#msg").textContent = t; $("#msg").clas
 const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { say(e.message, true); state(); } };
 const url = n => `/posts/${encodeURIComponent(post.slug)}/${encodeURIComponent(n)}`;
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-const blank = () => ({ slug: "", rev: "", vi: { title: "", body: "" }, en: { title: "", body: "" }, date: today(), category: localStorage.cat in BOOT.cats ? localStorage.cat : Object.keys(BOOT.cats)[0], cover: "", draft: true, tracked: false });
+const blank = () => ({ slug: "", rev: "", vi: { title: "", body: "" }, en: { title: "", body: "" }, date: today(), tags: [], category: localStorage.cat in BOOT.cats ? localStorage.cat : Object.keys(BOOT.cats)[0], cover: "", draft: true, tracked: false });
+// ô hashtag: Enter hoặc dấu phẩy để thêm, Backspace ở ô trống để bỏ thẻ cuối
+const fold = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^\p{L}\p{N}+]+/gu, "-");
+function tagBox(id, changed) {
+  let tags = []; const chips = el("div", { className: "in-t" }), more = el("div", { className: "more" });
+  const input = el("input", { autocomplete: "off", placeholder: "Gõ rồi bấm Enter, ví dụ: causal inference", ariaLabel: "Thêm hashtag" });
+  const all = () => { const m = new Map(); for (const x of [...items.posts, ...items.notes]) for (const t of x.tags || []) { const k = fold(t), v = m.get(k) || { t, n: 0 }; v.n++; m.set(k, v); } return [...m.values()].sort((a, b) => b.n - a.n || a.t.localeCompare(b.t)).map(v => v.t); };
+  const set = a => { tags = a; draw(); changed(); };
+  const add = text => { const known = all(), a = [...tags]; for (let t of text.split(/[,#]/)) { t = t.normalize("NFC").trim().replace(/\s+/g, "-").replace(/[^\p{L}\p{M}\p{N}_+.&-]/gu, "").replace(/^[-.]+|[-.]+$/g, "").slice(0, 40); if (!/[\p{L}\p{N}]/u.test(t) || a.some(x => fold(x) === fold(t))) continue; if (a.length < 20) a.push(known.find(x => fold(x) === fold(t)) || t); } input.value = ""; a.length > tags.length ? set(a) : hint(); };
+  const hint = () => { const q = fold(input.value.trim().replace(/^#/, "")), left = all().filter(t => !tags.some(x => fold(x) === fold(t)) && (!q || fold(t).includes(q))).slice(0, 12);
+    more.replaceChildren(...(left.length ? ["Đã dùng:", ...left.map(t => el("button", { type: "button", textContent: "#" + t, onmousedown: e => e.preventDefault(), onclick: () => { input.value = ""; add(t); } }))] : [])); };
+  const draw = () => { const f = document.activeElement === input; chips.replaceChildren(...tags.map(t => el("span", { className: "chip" }, "#" + t, el("button", { type: "button", textContent: "×", ariaLabel: "Bỏ hashtag " + t, onclick: () => set(tags.filter(x => x !== t)) }))), input); if (f) input.focus(); hint(); };
+  input.oninput = e => { if (!e.isComposing && /,|.#/.test(input.value)) add(input.value); else hint(); };
+  input.onkeydown = e => { if (e.isComposing) return; if (e.key === "Enter") { e.preventDefault(); add(input.value); } else if (e.key === "Backspace" && !input.value && tags.length) set(tags.slice(0, -1)); };
+  input.onblur = () => { if (input.value.trim()) add(input.value); };
+  chips.onclick = e => { if (e.target === chips) input.focus(); };
+  $(id).append("Hashtag", chips, more);
+  return { get: () => tags, put: a => { input.value = ""; tags = [...a || []]; draw(); }, hint };
+}
 const named = () => post.vi.title.trim() || post.en.title.trim();
 
 function state(t) {
@@ -110,7 +131,7 @@ function fill() {
   document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === lang));
 }
 function open_(p) {
-  post = p; dirty = false; lang = p.vi.title || !p.en.title ? "vi" : "en"; $("#category").value = p.category; $("#date").value = p.date; fill(); drawCover(); state(); mark();
+  post = p; dirty = false; lang = p.vi.title || !p.en.title ? "vi" : "en"; $("#category").value = p.category; $("#date").value = p.date; ptags.put(p.tags); fill(); drawCover(); state(); mark();
 }
 let cur = "editor", nt = null;
 const mark = () => { const k = cur === "editor" ? "p:" + post.slug : cur === "note" ? "n:" + nt?.id : cur; document.querySelectorAll(".list [data-k]").forEach(b => b.setAttribute("aria-current", b.dataset.k === k)); };
@@ -137,7 +158,7 @@ async function list() {
   $("#courses").replaceChildren(...courses.map(c => el("option", { value: c })));
   const addH = el("button", { className: "b", textContent: "＋ Thêm file HTML", style: "margin:6px 8px 0 20px;font-size:13.5px;padding:4px 14px", onclick: () => pickHtml(null) });
   $("#posts").replaceChildren(branch("posts", "Bài viết", items.posts.length, ...cats), branch("notes", "Ghi chú", items.notes.length, ...tree, addH));
-  mark(); return items;
+  ptags.hint(); ntags.hint(); mark(); return items;
 }
 function touch() { dirty = true; serial++; state(); clearTimeout(timer); timer = setTimeout(guard(flush), 1200); }
 // nhận kết quả lưu mà không đè lên chữ đang gõ
@@ -166,6 +187,7 @@ $("#del").onclick = guard(async () => {
 $("#new").onclick = guard(async () => { await leave(); await flush(); say(); open_(blank()); $("#title").focus(); });
 $("#title").oninput = e => { post[lang].title = e.target.value; touch(); };
 $("#title").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#body").focus(); } };
+const ptags = tagBox("#ptags", () => { post.tags = ptags.get(); touch(); });
 $("#date").onchange = e => { if (e.target.value) { post.date = e.target.value; touch(); } };
 $("#category").onchange = e => { post.category = localStorage.cat = e.target.value; touch(); };
 document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.l; fill(); });
@@ -237,14 +259,15 @@ $("#spublish").onclick = () => ssave("settings-publish", r => ssay(r.pushed ? "�
 const put = (id, t = "", bad = false) => { $(id).textContent = t; $(id).className = "msg" + (bad ? " bad" : ""); if (bad) scrollTo(0, 0); };
 let swap = null; const pickHtml = id => { swap = id; $("#hfile").multiple = !id; $("#hfile").value = ""; $("#hfile").click(); };
 const nstate = t => { $("#nstate").textContent = t || (nt.draft ? "Bản nháp, đã lưu trên máy" : "Đang trên trang, đã lưu"); $("#npublish").textContent = nt.draft ? "Đăng" : "Đăng bản sửa"; $("#nunpublish").hidden = nt.draft; };
-function openNote(n) { nt = { ...n }; $("#ntitle").value = n.title; $("#ncourse").value = n.course; $("#ndate").value = n.date; put("#nmsg"); nstate(); view("note"); }
+function openNote(n) { nt = { ...n }; $("#ntitle").value = n.title; $("#ncourse").value = n.course; $("#ndate").value = n.date; ntags.put(n.tags); put("#nmsg"); nstate(); view("note"); }
 async function nact(path, wait, done) {
   // lưu khi rời ô thì không khoá nút, nếu không cú bấm Đăng ngay sau đó sẽ bị nuốt mất
   const btns = path === "note-save" ? [] : document.querySelectorAll("#note .b"); btns.forEach(b => b.disabled = true); put("#nmsg"); nstate(wait);
-  try { Object.assign(nt, { title: $("#ntitle").value, course: $("#ncourse").value, date: $("#ndate").value }); const r = await run(() => api(path, nt)); nt = r.note || r; await list(); done?.(r); return true; }
+  try { Object.assign(nt, { title: $("#ntitle").value, course: $("#ncourse").value, date: $("#ndate").value, tags: ntags.get() }); const sent = { ...nt }, r = await run(() => api(path, sent)); nt = r.note || r; await list(); done?.(r); return true; }
   catch (e) { put("#nmsg", e.message, true); return false; } finally { btns.forEach(b => b.disabled = false); nstate(); }
 }
 const nsave = () => nact("note-save", "Đang lưu…"), PUSH = "Đã lưu. Còn một bước: trong GitHub Desktop vừa mở, bấm Push origin để đưa lên trang.";
+const ntags = tagBox("#ntags", () => nsave());
 ["#ntitle", "#ncourse", "#ndate"].forEach(i => $(i).onchange = nsave);
 $("#npreview").onclick = async () => { const w = open("about:blank", "reposeecho-preview"); if (!await nact("note-preview", "Đang dựng bản xem trước…", r => { if (w) w.location = `/preview/vi/notes/${encodeURIComponent(r.slug)}.html`; })) w?.close(); };
 $("#npublish").onclick = () => nact("note-publish", "Đang đăng…", r => put("#nmsg", r.pushed ? "Đã gửi lên. Khoảng một hai phút nữa ghi chú sẽ hiện trên trang." : PUSH));

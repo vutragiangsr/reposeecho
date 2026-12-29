@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Dựng website từ posts/, notes/ và pages/ vào thư mục out/.   Chạy: ./preview.command"""
-import datetime, hashlib, html, io, os, re, shutil, sys
+import datetime, hashlib, html, io, os, re, shutil, sys, unicodedata
 from pathlib import Path
 from urllib.parse import quote
 import markdown, yaml
@@ -18,12 +18,12 @@ UI = {
                thanks="Cảm ơn bạn! Lời nhắn sẽ hiện sau khi được duyệt.", fail="Chưa gửi được. Bạn thử lại sau nhé.",
                full="Xem cả ảnh", latest="Ghi chú gần đây", notes="Ghi chú", about="Về mình", notes_about="Ghi chú các bài mình học, xếp theo môn.",
                only="Chỉ có tiếng Anh", notice="Bài này chỉ có bản tiếng Anh.", more="Bài khác", cats="Chuyên mục",
-               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", other="Khác", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
+               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", other="Khác", posts="Bài viết", tagged="Những bài có cùng hashtag này.", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
     "en": dict(home="Home", like="Like", reads="reads", read1="read", name="Name (optional)", msg="Your message", send="Send", anon="Anonymous", mine="not counting you", copy="Copy link", copied="Link copied", notify="Email me when there is a reply", email="Your email", private="Your email is never shown on the site. You get one email, then the address is deleted.",
                thanks="Thank you! Your message will appear once it is approved.", fail="That didn't send. Please try again later.",
                full="View full image", latest="Recent notes", notes="Notes", about="About", notes_about="Notes from what I study, grouped by course.",
                only="Vietnamese only", notice="This post is only available in Vietnamese.", more="More posts", cats="Categories",
-               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", other="Other", empty="Nothing here yet.", back="← All notes"),
+               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", other="Other", posts="Posts", tagged="Everything with this hashtag.", empty="Nothing here yet.", back="← All notes"),
 }
 esc = lambda s: html.escape(str(s), quote=True)
 SITE = yaml.safe_load((ROOT / "site.yaml").read_text(encoding="utf-8"))
@@ -132,6 +132,30 @@ def media(folder, name, slug):
     return dst.relative_to(OUT).as_posix()
 
 
+def tag_name(x):
+    """Tên hashtag gọn lại: bỏ dấu #, khoảng trắng thành gạch nối."""
+    return re.sub(r"[^\w+.&-]", "", re.sub(r"\s+", "-", unicodedata.normalize("NFC", str(x)).strip(" #\t\n"))).strip("-.")[:40].strip("-.")
+
+
+def tag_key(x):
+    """Địa chỉ trang của hashtag. #Thống-kê và #thong-ke là một."""
+    t = unicodedata.normalize("NFD", tag_name(x).replace("đ", "d").replace("Đ", "D").replace("+", "plus"))
+    return re.sub(r"[^\w]+", "-", "".join(c for c in t if not unicodedata.combining(c)).lower()).strip("-")
+
+
+def tag_list(v):
+    """Danh sách hashtag, bỏ thẻ rỗng và thẻ trùng. Viết tay thì dùng [a, b] hoặc "a, b"."""
+    out = {}
+    for x in re.split(r"[,#]", v) if isinstance(v, str) else v if isinstance(v, list) else []:
+        if tag_key(x):
+            out.setdefault(tag_key(x), tag_name(x))
+    return list(out.values())[:20]
+
+
+def tag_links(tags, lang, names, on=""):
+    return "".join(f'<a href="@@/{lang}/tags/{quote(k)}/index.html"{" aria-current=page" if k == on else ""}>#{esc(names[k])}</a>' for k in dict.fromkeys(map(tag_key, tags)))
+
+
 def load_order(local=False):
     """Thứ tự tự sắp và lời giới thiệu môn. order.yaml nằm trên GitHub, chỉ có bài đã đăng; .order.yaml chỉ ở máy này, có cả bản nháp."""
     f = ROOT / ".order.yaml"
@@ -182,7 +206,7 @@ def load_posts():
                            excerpt=" ".join(plain[:26]) + (" …" if len(plain) > 26 else ""), mins=max(1, round(len(plain) / 220)))
         if v:
             first = next(iter(v.values()))
-            posts.append(dict(slug=folder.name, v=v, date=first["date"], cat=first["category"]))
+            posts.append(dict(slug=folder.name, v=v, date=first["date"], cat=first["category"], tags=tag_list(first.get("tags"))))
     return arrange(sorted(posts, key=lambda p: (p["date"], p["slug"]), reverse=True), load_order(PREVIEW)["posts"], "slug")
 
 
@@ -198,7 +222,7 @@ def note_info(f, t):
         except (TypeError, ValueError):
             date = datetime.date.fromtimestamp(f.stat().st_mtime)
     return dict(title=str(meta.get("title") or pick(r"<h1[^>]*>(.*?)</h1>") or pick(r"<title[^>]*>(.*?)</title>") or f.stem),
-                course=str(meta.get("course") or pick(r'<span class="course">(.*?)</span>') or "Notes"), date=date, draft=bool(meta.get("draft")), named=bool(meta))
+                course=str(meta.get("course") or pick(r'<span class="course">(.*?)</span>') or "Notes"), date=date, draft=bool(meta.get("draft")), tags=tag_list(meta.get("tags")), named=bool(meta))
 
 
 def load_notes():
@@ -346,7 +370,7 @@ def echo(slug, lang):
 <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><button>{u['send']}</button><p class="say" role="status"></p></form></section><script src="@@/theme/echo.js?v={VER}" defer></script>"""
 
 
-def post_page(posts, i, lang):
+def post_page(posts, i, lang, names):
     p, u = posts[i], UI[lang]
     v = p["v"].get(lang) or next(iter(p["v"].values()))
     tl = lang if lang in p["v"] else next(iter(p["v"]))
@@ -361,8 +385,9 @@ def post_page(posts, i, lang):
         o = post_item(posts[i + 1], lang); pn += f'<a href="{esc(o["url"])}"><span class="small">{u["prev"]}</span><b>{esc(o["title"])}</b></a>'
     if i:
         o = post_item(posts[i - 1], lang); pn += f'<a class="next" href="{esc(o["url"])}"><span class="small">{u["next"]}</span><b>{esc(o["title"])}</b></a>'
+    hashes = f'<p class="hashes">{tag_links(p["tags"], lang, names)}</p>' if p["tags"] else ""
     main = f"""<div class="post{' long' if is_long else ''}"><div><article class="paper">{f'<a class="cover" href="@@/{esc(v["cover"])}" aria-label="{u["full"]}"><img src="@@/{esc(v["cover"])}" alt="{esc(v.get("cover_alt", ""))}"></a>' if v["cover"] else ""}
-<div class="text">{f'<p class="notice">{u["notice"]}</p>' if tl != lang else ""}<div lang="{tl}">{v['body']}</div></div></article>{echo(p["slug"], lang)}<div class="pn">{pn}</div></div><aside class="side">{side}</aside></div>{MATH if 'class="math' in v["body"] else ""}"""
+<div class="text">{f'<p class="notice">{u["notice"]}</p>' if tl != lang else ""}<div lang="{tl}">{v['body']}</div></div>{hashes}</article>{echo(p["slug"], lang)}<div class="pn">{pn}</div></div><aside class="side">{side}</aside></div>{MATH if 'class="math' in v["body"] else ""}"""
     page(lang, f"posts/{p['slug']}/", v["title"], heading(v["title"], f"{cat[lang]}, {day(p['date'], lang)}, {v['mins']} {u['read']}"), main, v["excerpt"], f"category/{p['cat']}/",
          photo=next((x for x in [v["cover"], *map(html.unescape, re.findall(r'<img[^>]*?src="@@/(media/[^"]+)"', v["body"]))] if x.endswith(".webp")), ""), kind="article")
 
@@ -377,6 +402,12 @@ def main():
     posts, notes = load_posts(), load_notes()
     order = load_order(PREVIEW)
     about = order["courses"]
+    names = {}  # hashtag: địa chỉ → tên hiện ra
+    for x in (*posts, *notes):
+        for t in x["tags"]:
+            names.setdefault(tag_key(t), t)
+    names = dict(sorted(names.items()))
+    has = lambda x, k: k in map(tag_key, x["tags"])
     newest = {n["id"] for n in sorted(notes, key=lambda n: n["date"], reverse=True)[:5]}  # trang chủ: 5 ghi chú mới nhất, theo thứ tự đã sắp
     for lang in LANGS:
         u = UI[lang]
@@ -386,7 +417,7 @@ def main():
         for k, c in CATS.items():
             page(lang, f"category/{k}/", c[lang], heading(c[lang], c["about_" + lang]), grid([post_item(p, lang) for p in posts if p["cat"] == k], lang), c["about_" + lang], f"category/{k}/", True)
         for i in range(len(posts)):
-            post_page(posts, i, lang)
+            post_page(posts, i, lang, names)
         box = {}  # nhóm → các khoá trong nhóm
         in_group = lambda c: (about.get(c) or {}).get("group", "")
         tag = "h3" if any(in_group(n["course"]) for n in notes) else "h2"
@@ -397,9 +428,18 @@ def main():
         # chưa xếp nhóm nào thì trang như cũ, không có tiêu đề nhóm
         groups = "".join(f'<h2 class="topic">{esc(g[lang] or g["vi"] or g["en"])}</h2>' + box[g["id"]] for g in order["groups"] if g["id"] in box)
         groups += (f'<h2 class="topic">{u["other"]}</h2>' if groups and "" in box else "") + box.get("", "")
-        page(lang, "notes/", u["notes"], heading(u["notes"], u["notes_about"]), groups or grid([], lang), u["notes_about"], "notes/", True)
+        used = [k for k in names if any(has(n, k) for n in notes)]
+        cloud = f'<p class="hashes">{tag_links(used, lang, names)}</p>' if used else ""
+        for k, name in names.items():
+            ps, ns = [post_item(p, lang) for p in posts if has(p, k)], [n for n in notes if has(n, k)]
+            rows = "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{esc(n["course"])}</span><span class="small">{day(n["date"], lang)}</span></li>' for n in ns)
+            body = f'<p class="hashes">{tag_links(names, lang, names, k)}</p>' + (f'<section class="home-notes tagged"><h2>{u["notes"]}</h2><ul>{rows}</ul></section>' if ns else "")
+            body += (f'<h2 class="topic">{u["posts"]}</h2>' if ns else "") + grid(ps, lang) if ps else ""
+            page(lang, f"tags/{k}/", "#" + name, heading("#" + name, u["tagged"]), body, u["tagged"], "tags/", True)
+        page(lang, "notes/", u["notes"], heading(u["notes"], u["notes_about"]), cloud + groups or grid([], lang), u["notes_about"], "notes/", True)
         for n in notes:  # giữ nguyên file của app, chỉ thêm link quay lại
-            bar = f'<div style="padding:14px 28px;border-bottom:1px solid #e6e6e6;font-size:14.5px"><a style="color:#111" href="index.html">{u["back"]}</a></div>'
+            hashes = "".join(f'<a style="color:#5d6070;text-decoration:none" href="../tags/{quote(k)}/index.html">#{esc(names[k])}</a>' for k in map(tag_key, n["tags"]))
+            bar = f'<div style="display:flex;flex-wrap:wrap;gap:4px 16px;padding:14px 28px;border-bottom:1px solid #e6e6e6;font-size:14.5px"><a style="color:#111" href="index.html">{u["back"]}</a>{hashes}</div>'
             f = OUT / lang / "notes" / f"{n['slug']}.html"
             page_, hit = re.subn(r"<body[^>]*>", lambda m: m[0] + bar, n["html"], count=1, flags=re.I)
             tags = share(lang, f"{lang}/notes/{n['slug']}.html", n["title"], n["course"], kind="article")

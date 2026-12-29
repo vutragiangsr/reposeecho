@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from build import arrange, load_order, note_info
+from build import arrange, load_order, note_info, tag_key, tag_list
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,13 +66,13 @@ def on_site(d):
 
 
 def load(slug):
-    d, p = folder(slug), dict(slug=slug, date="", category="", cover="", draft=False)
+    d, p = folder(slug), dict(slug=slug, date="", category="", cover="", draft=False, tags=[])
     for l in LANGS:
         f = d / f"{l}.md"
         meta, body = read(f) if f.exists() else ({}, "")
         p[l] = dict(title=str(meta.get("title") or ""), body=body)
         if meta and not p["date"]:
-            p.update(date=str(meta.get("date") or ""), category=meta.get("category") or "", cover=meta.get("cover") or "", draft=bool(meta.get("draft")))
+            p.update(date=str(meta.get("date") or ""), category=meta.get("category") or "", cover=meta.get("cover") or "", draft=bool(meta.get("draft")), tags=tag_list(meta.get("tags")))
     return dict(p, rev=rev(d), tracked=on_site(d))
 
 
@@ -82,7 +82,7 @@ def listing():
         if d.is_dir() and any((d / f"{l}.md").exists() for l in LANGS):
             try:
                 p = load(d.name)
-                out.append(dict(slug=d.name, title=p["vi"]["title"] or p["en"]["title"], date=p["date"], cover=p["cover"], draft=p["draft"], category=p["category"]))
+                out.append(dict(slug=d.name, title=p["vi"]["title"] or p["en"]["title"], date=p["date"], cover=p["cover"], draft=p["draft"], category=p["category"], tags=p["tags"]))
             except Oops as e:
                 out.append(dict(slug=d.name, title=d.name, date="", cover="", draft=False, category="", broken=str(e)))
     return arrange(sorted(out, key=lambda x: (x["date"], x["slug"]), reverse=True), load_order(True)["posts"], "slug")
@@ -123,7 +123,7 @@ def save(p):
             continue
         meta = read(f)[0] if f.exists() else {}
         meta.update(title=text[l]["title"], date=date, category=p["category"])
-        for key, val in (("cover", p.get("cover")), ("draft", bool(p.get("draft")))):
+        for key, val in (("cover", p.get("cover")), ("tags", tag_list(p.get("tags", meta.get("tags")))), ("draft", bool(p.get("draft")))):
             if val:
                 meta[key] = val
             else:
@@ -428,7 +428,7 @@ NOTES = ROOT / "notes"
 def note(f):
     n = note_info(f, f.read_text(encoding="utf-8"))
     slug = re.sub(r"[^\w]+", "-", f.relative_to(NOTES).with_suffix("").as_posix().lower()).strip("-")
-    return dict(id=f.relative_to(NOTES).with_suffix("").as_posix(), slug=slug, title=n["title"], course=n["course"], date=str(n["date"]), draft=n["draft"])
+    return dict(id=f.relative_to(NOTES).with_suffix("").as_posix(), slug=slug, title=n["title"], course=n["course"], date=str(n["date"]), draft=n["draft"], tags=n["tags"])
 
 
 def notes():
@@ -461,8 +461,9 @@ def save_note(d):
         date = datetime.date.fromisoformat(d["date"])
     except ValueError:
         raise Oops("Ngày không hợp lệ.")
-    was = note(f)["course"]
-    meta = dict(title=title, course=course, date=date, **({"draft": True} if d.get("draft") else {}))
+    now = note(f)
+    was, tags = now["course"], tag_list(d.get("tags", now["tags"]))
+    meta = dict(title=title, course=course, date=date, **({"tags": tags} if tags else {}), **({"draft": True} if d.get("draft") else {}))
     f.with_suffix(".yaml").write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=10**6), encoding="utf-8")
     o = load_order(True)   # đổi tên cả môn thì lời giới thiệu đi theo
     if was != course and was in o["courses"] and course not in o["courses"] and not any(n["course"] == was for n in notes()):
