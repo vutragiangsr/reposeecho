@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from build import note_info
+from build import arrange, load_order, note_info
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,7 +85,7 @@ def listing():
                 out.append(dict(slug=d.name, title=p["vi"]["title"] or p["en"]["title"], date=p["date"], cover=p["cover"], draft=p["draft"], category=p["category"]))
             except Oops as e:
                 out.append(dict(slug=d.name, title=d.name, date="", cover="", draft=False, category="", broken=str(e)))
-    return sorted(out, key=lambda x: (x["date"], x["slug"]), reverse=True)
+    return arrange(sorted(out, key=lambda x: (x["date"], x["slug"]), reverse=True), load_order(True)["posts"], "slug")
 
 
 def to_trash(path):
@@ -260,13 +260,16 @@ def publish(p, live):
     if not on_site(d) and not git("log", "-1", "--format=%s", "--", f"posts/{d.name}").stdout.startswith("Gỡ"):
         want = slugify(p["vi"]["title"] or p["en"]["title"])
         if want != d.name and not ((POSTS / want).exists() and re.fullmatch(re.escape(want) + r"-\d+", d.name)):
-            d = d.rename(POSTS / unique(POSTS, want))
+            old, d = d.name, d.rename(POSTS / unique(POSTS, want))
+            o = load_order(True)
+            if old in o["posts"]:
+                write_order(".order.yaml", dict(o, posts=[d.name if x == old else x for x in o["posts"]]))
     build()
     # chỉ đưa lên những ảnh có dùng trong bài
     used = {p["cover"]} | {unquote(x) for l in LANGS for x in re.findall(r"!\[[^\]]*\]\(([^)\s]+)", p[l]["body"])}
     paths = [f"posts/{d.name}/{n}" for n in (*(f"{l}.md" for l in LANGS), *sorted(used)) if n and (d / n).is_file() and (d / n).resolve().parent == d.resolve()]
     gone = [x for x in git("ls-files", "--deleted", "-z", "--", f"posts/{d.name}").stdout.split("\0") if x]
-    return dict(send(paths + gone, f"Đăng: {title}"), post=load(d.name))
+    return dict(send(paths + gone + sync_order(), f"Đăng: {title}"), post=load(d.name))
 
 
 def send(paths, message):
@@ -316,6 +319,60 @@ def delete(slug):
     return send(tracked, f"Xoá: {slug}") if tracked else dict(pushed=True)
 
 
+# ---------- thứ tự bài ----------
+def write_order(name, o):
+    (ROOT / name).write_text("# Thứ tự bài và lời giới thiệu môn, sửa trong trang viết bài → Sắp xếp bài. Để trống thứ tự thì xếp theo ngày.\n" + yaml.safe_dump(o, allow_unicode=True, sort_keys=False, width=10**6), encoding="utf-8")
+
+
+def public_order():
+    """Thứ tự trên máy, bỏ bản nháp để tên nháp không lọt lên GitHub."""
+    o = load_order(True)
+    shown = [x for x in notes() if not x["draft"]]
+    live = dict(posts={x["slug"] for x in listing() if not x["draft"] and not x.get("broken")}, notes={x["id"] for x in shown})
+    names = {x["course"] for x in shown}
+    return dict({k: [x for x in o[k] if x in v] for k, v in live.items()}, courses={c: v for c, v in o["courses"].items() if c in names})
+
+
+def sync_order():
+    if not (ROOT / ".order.yaml").exists():
+        return []
+    write_order("order.yaml", public_order())
+    return ["order.yaml"]
+
+
+def everything():
+    o = load_order(True)
+    return dict(posts=listing(), notes=notes(), about=o["courses"], manual={k: bool(o[k]) for k in ("posts", "notes")}, unsent=public_order() != load_order())
+
+
+def save_order(d):
+    """ids rỗng: trở lại xếp theo ngày."""
+    if d.get("kind") not in ("posts", "notes") or not isinstance(d.get("ids"), list):
+        raise Oops("Thứ tự không hợp lệ.")
+    known = [x["slug"] for x in listing()] if d["kind"] == "posts" else [x["id"] for x in notes()]
+    write_order(".order.yaml", dict(load_order(True), **{d["kind"]: [x for x in dict.fromkeys(map(str, d["ids"])) if x in known]}))
+    return everything()
+
+
+def save_about(d):
+    o, c = load_order(True), str(d["course"])
+    if c not in {n["course"] for n in notes()}:
+        raise Oops("Không tìm thấy môn này.")
+    text = {l: re.sub(r"\n{3,}", "\n\n", str(d.get(l) or "").replace("\r\n", "\n").strip()) for l in LANGS}
+    o["courses"].pop(c, None)
+    if any(text.values()):
+        o["courses"][c] = text
+    write_order(".order.yaml", o)
+    return everything()
+
+
+def publish_order():
+    build()
+    if not (ROOT / ".order.yaml").exists():
+        write_order(".order.yaml", load_order())
+    return dict(send(sync_order(), "Sắp xếp bài"), **everything())
+
+
 # ---------- ghi chú HTML ----------
 NOTES = ROOT / "notes"
 
@@ -327,7 +384,7 @@ def note(f):
 
 
 def notes():
-    return sorted((note(f) for f in NOTES.glob("**/*.html")), key=lambda n: (n["date"], n["id"]), reverse=True)
+    return arrange(sorted((note(f) for f in NOTES.glob("**/*.html")), key=lambda n: (n["date"], n["id"]), reverse=True), load_order(True)["notes"], "id")
 
 
 def note_file(id):
@@ -356,8 +413,13 @@ def save_note(d):
         date = datetime.date.fromisoformat(d["date"])
     except ValueError:
         raise Oops("Ngày không hợp lệ.")
+    was = note(f)["course"]
     meta = dict(title=title, course=course, date=date, **({"draft": True} if d.get("draft") else {}))
     f.with_suffix(".yaml").write_text(yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=10**6), encoding="utf-8")
+    o = load_order(True)   # đổi tên cả môn thì lời giới thiệu đi theo
+    if was != course and was in o["courses"] and course not in o["courses"] and not any(n["course"] == was for n in notes()):
+        o["courses"][course] = o["courses"].pop(was)
+        write_order(".order.yaml", o)
     return note(f)
 
 
@@ -386,7 +448,7 @@ def publish_note(d, live):
     f = note_file(n["id"])
     build()
     paths = [str(x.relative_to(ROOT)) for x in (f, f.with_suffix(".yaml"))]
-    return dict(send(paths, f"Đăng ghi chú: {n['title']}") if live else withdraw(paths, f"Gỡ ghi chú: {n['title']}"), note=n)
+    return dict(send(paths + sync_order(), f"Đăng ghi chú: {n['title']}") if live else withdraw(paths, f"Gỡ ghi chú: {n['title']}"), note=n)
 
 
 def delete_note(id):
@@ -491,7 +553,12 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/note-replace":
                     return self.reply(200, replace_note(unquote(self.headers.get("X-Slug", "")), raw))
                 d = json.loads(raw or b"{}")
-                if path == "/api/list": r = dict(posts=listing(), notes=notes())
+                if path == "/api/list": r = everything()
+                elif path == "/api/order-save": r = save_order(d)
+                elif path == "/api/about-save": r = save_about(d)
+                elif path == "/api/order-preview":
+                    build(); r = {}
+                elif path == "/api/order-publish": r = publish_order()
                 elif path == "/api/note-save": r = save_note(d)
                 elif path == "/api/note-preview":
                     r = save_note(d); build()

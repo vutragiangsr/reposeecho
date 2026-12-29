@@ -132,6 +132,30 @@ def media(folder, name, slug):
     return dst.relative_to(OUT).as_posix()
 
 
+def load_order(local=False):
+    """Thứ tự tự sắp và lời giới thiệu môn. order.yaml nằm trên GitHub, chỉ có bài đã đăng; .order.yaml chỉ ở máy này, có cả bản nháp."""
+    f = ROOT / ".order.yaml"
+    f = f if local and f.exists() else ROOT / "order.yaml"
+    d = (yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else None) or {}
+    return dict({k: [str(x) for x in d.get(k) or []] for k in ("posts", "notes")},
+                courses={str(c): {l: str(v.get(l) or "") for l in LANGS} for c, v in (d.get("courses") or {}).items()})
+
+
+def arrange(items, order, key):
+    """items đang xếp mới nhất trước. Bài chưa có trong order: bài viết chen vào theo ngày, ghi chú xuống cuối môn của nó."""
+    if not order:
+        return items
+    pos = {k: i for i, k in enumerate(order)}
+    out = sorted((x for x in items if x[key] in pos), key=lambda x: pos[x[key]])
+    for x in reversed([x for x in items if x[key] not in pos]):
+        if "course" in x:
+            at = max((i + 1 for i, y in enumerate(out) if y["course"] == x["course"]), default=0)
+        else:
+            at = next((i for i, y in enumerate(out) if y["date"] <= x["date"]), len(out))
+        out.insert(at, x)
+    return out
+
+
 def load_posts():
     posts = []
     for folder in sorted(p for p in (ROOT / "posts").glob("*") if p.is_dir()):
@@ -157,7 +181,7 @@ def load_posts():
         if v:
             first = next(iter(v.values()))
             posts.append(dict(slug=folder.name, v=v, date=first["date"], cat=first["category"]))
-    return sorted(posts, key=lambda p: (p["date"], p["slug"]), reverse=True)
+    return arrange(sorted(posts, key=lambda p: (p["date"], p["slug"]), reverse=True), load_order(PREVIEW)["posts"], "slug")
 
 
 def note_info(f, t):
@@ -189,8 +213,8 @@ def load_notes():
         if n["named"]:  # đổi tên trong trang viết bài thì đổi luôn trong ghi chú
             for rx, v in ((r"(<title[^>]*>).*?(</title>)", n["title"]), (r"(<h1[^>]*>).*?(</h1>)", n["title"]), (r'(<span class="course">).*?(</span>)', n["course"])):
                 t = re.sub(rx, lambda m: m[1] + esc(v) + m[2], t, count=1, flags=re.S | re.I)
-        notes.append(dict(n, slug=slug, html=t))
-    return sorted(notes, key=lambda n: (n["date"], n["slug"]), reverse=True)
+        notes.append(dict(n, id=f.relative_to(ROOT / "notes").with_suffix("").as_posix(), slug=slug, html=t))
+    return arrange(sorted(notes, key=lambda n: (n["date"], n["slug"]), reverse=True), load_order(PREVIEW)["notes"], "id")
 
 
 # bấm ra ngoài hoặc nhấn Esc thì đóng menu What?
@@ -347,9 +371,11 @@ def main():
     if BANNER.exists():
         save_image(BANNER.read_bytes(), OUT / "media" / "banner.webp", 2400)
     posts, notes = load_posts(), load_notes()
+    about = load_order(PREVIEW)["courses"]
+    newest = {n["id"] for n in sorted(notes, key=lambda n: n["date"], reverse=True)[:5]}  # trang chủ: 5 ghi chú mới nhất, theo thứ tự đã sắp
     for lang in LANGS:
         u = UI[lang]
-        recent = "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{esc(n["course"])}</span><span class="small">{day(n["date"], lang)}</span></li>' for n in notes[:5])
+        recent = "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{esc(n["course"])}</span><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["id"] in newest)
         recent = f'<section class="home-notes"><h2>{u["latest"]}</h2><ul>{recent}</ul></section>' if notes else ""
         page(lang, "", SITE["name"], f'<p class="tagline">{esc(SITE["tagline"][lang])}</p>', grid([post_item(p, lang) for p in posts], lang) + recent, banner=True)
         for k, c in CATS.items():
@@ -358,7 +384,9 @@ def main():
             post_page(posts, i, lang)
         groups = ""
         for course in dict.fromkeys(n["course"] for n in notes):
-            groups += f'<section class="group"><h2>{esc(course)}</h2><ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["course"] == course) + "</ul></section>"
+            say = about.get(course) or {}
+            say = say.get(lang) or next(filter(None, say.values()), "")
+            groups += f'<section class="group"><h2>{esc(course)}</h2>' + (f'<p class="about">{esc(say)}</p>' if say else "") + '<ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["course"] == course) + "</ul></section>"
         page(lang, "notes/", u["notes"], heading(u["notes"], u["notes_about"]), groups or grid([], lang), u["notes_about"], "notes/", True)
         for n in notes:  # giữ nguyên file của app, chỉ thêm link quay lại
             bar = f'<div style="padding:14px 28px;border-bottom:1px solid #e6e6e6;font-size:14.5px"><a style="color:#111" href="index.html">{u["back"]}</a></div>'

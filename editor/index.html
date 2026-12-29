@@ -14,6 +14,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 .tree summary:before{content:"";width:6px;height:6px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 4px 0 2px;transition:transform .15s}.tree details[open]>summary:before{transform:rotate(45deg)}.tree summary .small{margin-left:auto;font-weight:400}
 .tree details details{margin-left:12px}.tree .kids{margin-left:12px;border-left:1px solid var(--line);padding-left:6px}.tree .none{padding:6px 10px}.list .p.n{grid-template-columns:minmax(0,1fr)!important}
 .side-b{display:flex;justify-content:space-between;width:100%;border:0;background:none;border-radius:12px;padding:8px 10px;font-weight:700;font-size:14.5px;cursor:pointer;text-align:left}.side-b:hover{background:#f6f6f6}.side-b[aria-current=true]{background:#f0f0f0}#badge{background:var(--pink);border-radius:99px;padding:0 9px;font-size:13px}#badge:empty{display:none}
+.ord{display:grid;gap:8px;margin:0 0 14px}.ord .o{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 10px 8px 14px;cursor:grab;user-select:none;-webkit-user-select:none}.ord .o:hover{border-color:#bbb}.ord .o.up{cursor:grabbing;border-color:#111;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.ord .grip{color:#aaa;touch-action:none;padding:6px 2px;line-height:1}.ord .t{flex:1;min-width:0}.ord .t strong{display:block;overflow-wrap:anywhere}.o .b,.ohead .b{padding:3px 11px}.ohead{display:flex;align-items:center;gap:8px;margin:18px 0 8px}.ohead b{flex:1;font-size:17px}.intro{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}.intro label{font-size:13.5px;color:var(--soft)}.intro textarea{display:block;width:100%;min-height:92px;resize:vertical;field-sizing:content;border:1px solid #ccc;border-radius:14px;padding:8px 14px;background:#fff;color:#111;font-size:15px;line-height:1.6;margin-top:4px}@media(max-width:1000px){.intro{grid-template-columns:1fr}}#order h2{display:flex;align-items:center;gap:12px;margin-bottom:4px}#order h2 .b{margin-left:auto;font-family:var(--sans,inherit)}
 .say1{border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:14px}.say1.wait{background:rgba(255,204,0,.12)}.say1 p{margin:0 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}.say1 textarea,#key{width:100%;border:1px solid #ccc;border-radius:14px;padding:8px 14px;background:#fff;font-size:15.5px;margin:12px 0 8px}.say1 .row{display:flex;flex-wrap:wrap;gap:8px}
 #fstate{display:flex;flex-wrap:wrap;gap:8px}#fstate [aria-pressed=true]{background:#111;color:#fff;border-color:#111}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0 22px}.filters label{display:grid;gap:4px;font-size:13.5px;color:var(--soft);min-width:0}.filters select,.filters input{width:100%;height:38px;border:1px solid #ccc;border-radius:99px;padding:5px 14px;background:#fff;color:var(--ink);font-size:14.5px}.in-post{margin:8px 0 18px 12px}
 #note label{display:grid;gap:4px;font-size:13.5px;color:var(--soft);margin-bottom:14px}#note input{border:1px solid #ccc;border-radius:14px;padding:8px 14px;font-size:15.5px;color:var(--ink);background:#fff}.page h1{font-size:32px;margin:6px 0 18px}
@@ -45,7 +47,7 @@ body.drag #cover,body.drag #body{outline:3px solid var(--blue)}
 .end{border-top:1px solid var(--line);margin-top:40px;padding-top:14px;font-size:14px;color:var(--soft);display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:800px){body{display:block}.list{position:static;height:auto;max-height:230px;border-right:0;border-bottom:1px solid var(--line)}main{padding:0 18px 60px}}
 </style></head><body>
-<aside class="list"><header><b id="site"></b><button class="b dark" id="new">＋ Bài mới</button></header><div id="posts" class="tree"></div><div style="border-top:1px solid var(--line);margin-top:14px;padding-top:10px"><button class="side-b" id="cmt" data-k="comments">Lời nhắn <span id="badge"></span></button><button class="side-b" id="cfg" data-k="settings">Cài đặt trang</button></div></aside>
+<aside class="list"><header><b id="site"></b><button class="b dark" id="new">＋ Bài mới</button></header><div id="posts" class="tree"></div><div style="border-top:1px solid var(--line);margin-top:14px;padding-top:10px"><button class="side-b" id="cmt" data-k="comments">Lời nhắn <span id="badge"></span></button><button class="side-b" id="ordb" data-k="order">Sắp xếp bài</button><button class="side-b" id="cfg" data-k="settings">Cài đặt trang</button></div></aside>
 <main><div class="page" id="editor"><div class="tools"><span id="state" role="status"></span><button class="b" id="preview">Xem trước</button><button class="b dark" id="publish">Đăng</button></div>
 <div id="msg" role="alert"></div>
 <div class="meta"><label>Chuyên mục<select id="category"></select></label><label>Ngày<input id="date" type="date"></label>
@@ -64,6 +66,7 @@ body.drag #cover,body.drag #body{outline:3px solid var(--blue)}
 <div class="page" id="note" hidden><div class="tools"><span id="nstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="npreview">Xem trước</button><button class="b dark" id="npublish">Đăng</button></div><div id="nmsg" class="msg" role="alert"></div>
 <h1>Ghi chú</h1><label>Tên bài<input id="ntitle"></label><label>Môn<input id="ncourse" list="courses"></label><datalist id="courses"></datalist><label style="max-width:200px">Ngày<input id="ndate" type="date"></label>
 <p class="small">Nội dung ghi chú sửa trong Study Notes. Sửa xong, xuất lại rồi bấm Thay file HTML.</p><div class="end"><button class="b" id="nreplace">Thay file HTML</button><button class="b" id="nunpublish">Gỡ khỏi trang</button><button class="b" id="ndel">Xoá ghi chú</button></div></div>
+<div class="page" id="order" hidden><div class="tools"><span id="ostate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="opreview">Xem trước</button><button class="b dark" id="opublish">Đăng thay đổi</button></div><div id="omsg" class="msg" role="alert"></div><div id="olist"></div></div>
 <div class="page" id="comments" hidden><div class="tools"><span id="cstate" role="status" style="margin-right:auto;font-size:14px;color:var(--soft)"></span><button class="b" id="creload">Tải lại</button></div><div id="cmsg" class="msg" role="alert"></div><h1>Lời nhắn</h1><div id="cbar" hidden><div id="fstate" role="group" aria-label="Trạng thái"></div><div class="filters"><label>Thư mục<select id="fcat"></select></label><label>Bài<select id="fpost"></select></label><label>Cách xem<select id="fsort"><option value="new">Mới nhất trước</option><option value="old">Cũ nhất trước</option><option value="tree">Gom theo thư mục và bài</option></select></label><label>Tìm<input id="fq" type="search" placeholder="Tên, nội dung…"></label></div></div><div id="clist"></div></div></main>
 <div id="ac" hidden></div><div id="colorPop" hidden></div>
 <div id="mathPop" role="dialog" aria-label="Công thức" hidden><div class="row"><b>∑ Công thức</b><button class="b" id="mpClose" title="Đóng (Esc)">Đóng</button></div><math-field id="mf"></math-field>
@@ -213,7 +216,7 @@ function sdraw() {
     h("Trang Who?"), two(...["vi", "en"].flatMap(l => [field(l === "vi" ? "Tiêu đề (tiếng Việt)" : "Tiêu đề (tiếng Anh)", c.about[l], "title")]), field("Nội dung (tiếng Việt)", c.about.vi, "body", { rows: 9 }, "textarea"), field("Nội dung (tiếng Anh)", c.about.en, "body", { rows: 9 }, "textarea")));
   sstate();
 }
-const view = v => { cur = v; for (const x of ["editor", "settings", "note", "comments"]) $("#" + x).hidden = x !== v; mark(); scrollTo(0, 0); };
+const view = v => { cur = v; for (const x of ["editor", "settings", "note", "comments", "order"]) $("#" + x).hidden = x !== v; mark(); scrollTo(0, 0); };
 async function leave() { if (cur === "editor") return; if (cur === "settings" && sdirty && !confirm("Bỏ các thay đổi chưa lưu trong Cài đặt?")) throw new Error(""); if (cur === "note") await run(async () => {}); sdirty = false; view("editor"); }
 $("#sform").onsubmit = e => e.preventDefault();
 $("#cfg").onclick = guard(async () => { if (cur === "settings") return; await leave(); await flush(); conf = await run(() => api("settings")); sdirty = false; view("settings"); ssay(); sdraw(); });
@@ -248,6 +251,50 @@ $("#nreplace").onclick = () => pickHtml(nt.id);
 $("#ndel").onclick = async () => { if (!confirm(`Xoá ghi chú "${nt.title}"? Bản sao được giữ trong thư mục .trash.`)) return; try { const r = await run(() => api("note-delete", { id: nt.id })); await leave(); open_(blank()); await list(); say(r.pushed ? "Đã xoá ghi chú." : PUSH); } catch (e) { put("#nmsg", e.message, true); } };
 const addHtml = guard(async files => { await leave(); await flush(); let n; for (const f of files) n = await run(() => api("note-add", f, { "X-Name": encodeURIComponent(f.name) })); await list(); openNote(n); put("#nmsg", files.length > 1 ? `Đã thêm ${files.length} ghi chú dưới dạng nháp. Mở từng bài để đăng.` : "Đã thêm dưới dạng nháp. Kiểm tra tên và môn, rồi bấm Đăng."); });
 $("#hfile").onchange = async e => { const f = [...e.target.files]; if (!f.length) return; if (!swap) return addHtml(f); try { const n = await run(() => api("note-replace", f[0], { "X-Slug": encodeURIComponent(swap) })); await list(); openNote(n); put("#nmsg", "Đã thay nội dung trên máy. Bấm Đăng bản sửa để đưa lên trang."); } catch (x) { put("#nmsg", x.message, true); } };
+
+// ---- Thứ tự bài ----
+const ostate = t => $("#ostate").textContent = t || (items.unsent ? "Đã lưu trên máy, chưa đăng" : "Giống trên trang");
+const osay = (t, bad) => put("#omsg", t, bad);
+function odraw() {
+  const ud = (box, name, save) => [-1, 1].map(s => el("button", { type: "button", className: "b", textContent: s < 0 ? "↑" : "↓", title: s < 0 ? "Lên" : "Xuống", ariaLabel: `${s < 0 ? "Lên" : "Xuống"}: ${name}`, onclick: e => {
+    const o = e.target.closest(box), to = s < 0 ? o.previousElementSibling : o.nextElementSibling; if (!to) return; s < 0 ? to.before(o) : to.after(o); e.target.focus(); save(); } }));
+  const row = (id, title, sub, save) => { const o = el("div", { className: "o" }, el("span", { className: "grip", textContent: "⠿", ariaHidden: "true" }), el("span", { className: "t" }, el("strong", { textContent: title }), sub), ...ud(".o", title, save)); o.dataset.id = id; o.onpointerdown = e => grab(e, o, save); return o; };
+  const ids = q => [...document.querySelectorAll(q)].map(o => o.dataset.id), saveP = () => osave("posts", ids("#oposts .o")), saveN = () => osave("notes", ids("#onotes .o"));
+  const head = (t, k) => el("h2", {}, t, el("button", { type: "button", className: "b", textContent: "Xếp lại theo ngày", hidden: !items.manual[k], onclick: () => osave(k, []) }));
+  const lead = (x, t) => { const s = when(x); s.prepend(t + ", "); return s; };
+  const courses = [...new Set(items.notes.map(n => n.course))];
+  const intro = c => { const v = { vi: "", en: "", ...items.about[c] }; let wait, sent = JSON.stringify(v);
+    const go = () => { clearTimeout(wait); if (JSON.stringify(v) === sent) return; sent = JSON.stringify(v); asave({ course: c, ...v }); };
+    return el("div", { className: "intro" }, ...[["vi", "Giới thiệu môn (tiếng Việt)"], ["en", "Tiếng Anh, để trống thì dùng bản tiếng Việt"]].map(([l, t]) => el("label", {}, t, el("textarea", { value: v[l], lang: l, maxLength: 1500, oninput: e => { v[l] = e.target.value; ostate("Chưa lưu"); clearTimeout(wait); wait = setTimeout(go, 1000); }, onchange: go })))); };
+  $("#olist").replaceChildren(
+    head("Bài viết", "posts"), el("p", { className: "small", textContent: "Kéo để đổi chỗ, hoặc bấm ↑ ↓. Trang chủ và từng chuyên mục đều theo thứ tự này. Bài mới sau này tự chen vào theo ngày." }),
+    el("div", { className: "ord", id: "oposts" }, ...items.posts.map(p => row(p.slug, p.title, lead(p, BOOT.cats[p.category] || "Chưa xếp mục"), saveP))), ...(items.posts.length ? [] : [el("p", { className: "small", textContent: "Chưa có bài" })]),
+    head("Ghi chú", "notes"), el("p", { className: "small", textContent: "Kéo trong từng môn. Bấm ↑ ↓ cạnh tên môn để đổi chỗ cả môn. Ghi chú mới sau này đứng cuối môn của nó. Đoạn giới thiệu hiện dưới tên môn trên trang Ghi chú." }),
+    el("div", { id: "onotes" }, ...courses.map(c => el("section", {}, el("div", { className: "ohead" }, el("b", { textContent: c }), ...(courses.length > 1 ? ud("section", c, saveN) : [])), intro(c), el("div", { className: "ord" }, ...items.notes.filter(n => n.course === c).map(n => row(n.id, n.title, when(n), saveN)))))), ...(courses.length ? [] : [el("p", { className: "small", textContent: "Chưa có bài" })]));
+  ostate();
+}
+function grab(e, o, save) {
+  if (e.button || e.target.closest("button") || (e.pointerType === "touch" && !e.target.closest(".grip"))) return; e.preventDefault();
+  const box = o.parentElement, was = [...box.children]; let y = e.clientY, live = true; o.classList.add("up");
+  const place = () => { const next = [...box.children].find(k => { if (k === o) return false; const r = k.getBoundingClientRect(); return y < r.top + r.height / 2; }) || null; if (next !== o.nextElementSibling) box.insertBefore(o, next); };
+  const roll = () => { if (!live) return; const v = y < 60 ? -10 : y > innerHeight - 60 ? 10 : 0; if (v) { scrollBy(0, v); place(); } requestAnimationFrame(roll); };
+  const move = e => { y = e.clientY; place(); };
+  const end = e => { live = false; o.classList.remove("up"); removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); removeEventListener("keydown", esc);
+    if (e.type !== "pointerup") box.append(...was); else if (was.some((k, i) => k !== box.children[i])) save(); };
+  const esc = e => { if (e.key === "Escape") end(e); };
+  addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end); addEventListener("keydown", esc); roll();
+}
+let oserial = 0;
+async function osave(kind, ids) {
+  const n = ++oserial; osay(""); ostate("Đang lưu…");
+  try { await run(() => api("order-save", { kind, ids })); if (n !== oserial) return; await run(list); if (n !== oserial) return; if (ids.length) { ostate(); document.querySelectorAll("#order h2 .b").forEach((b, i) => b.hidden = !items.manual[i ? "notes" : "posts"]); } else odraw(); }
+  catch (e) { osay(e.message, true); await list().then(odraw, () => {}); }
+}
+async function asave(d) { osay(""); ostate("Đang lưu…"); try { const r = await run(() => api("about-save", d)); items.about = r.about; items.unsent = r.unsent; ostate(); } catch (e) { ostate("Chưa lưu"); osay(e.message, true); } }
+async function oact(path, wait) { const btns = document.querySelectorAll("#order .tools .b"); btns.forEach(b => b.disabled = true); osay(""); ostate(wait); try { return await run(() => api(path)); } catch (e) { osay(e.message, true); } finally { btns.forEach(b => b.disabled = false); ostate(); } }
+$("#ordb").onclick = guard(async () => { if (cur === "order") return; await leave(); await flush(); await list(); osay(""); view("order"); odraw(); });
+$("#opreview").onclick = async () => { const w = open("about:blank", "reposeecho-preview"); if (await oact("order-preview", "Đang dựng bản xem trước…")) { if (w) w.location = "/preview/vi/index.html"; } else w?.close(); };
+$("#opublish").onclick = async () => { const r = await oact("order-publish", "Đang đăng…"); if (!r) return; await list(); ostate(); osay(r.pushed ? "Đã gửi lên. Khoảng một hai phút nữa trang sẽ đổi." : PUSH); };
 
 // ---- Lời nhắn ----
 let rows = [];

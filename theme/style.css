@@ -93,3 +93,5 @@ span[data-c=red]{color:#d12f26}span[data-c=orange]{color:#b85f00}span[data-c=gre
 .text li[data-check]{list-style:none;position:relative;margin-left:-1.6em;padding-left:1.9em}.text li[data-check]:before{content:"";position:absolute;left:0;top:.36em;width:1.1em;height:1.1em;border:1.5px solid #999;border-radius:50%}
 .text li[data-check="1"]:before{border-color:#111;background:#111 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100%}.text li[data-check="1"]{color:var(--soft);text-decoration:line-through}
 .math.block{display:block;margin:1em 0;text-align:center;overflow-x:auto;overflow-y:hidden}.math .katex-display{margin:0}
+.katex .text{font-size:inherit;line-height:inherit;max-width:none}
+.group .about{white-space:pre-line;max-width:640px;color:#444;margin:0 0 14px}

@@ -8,3 +8,5 @@ __pycache__/
 # bản nháp không lên GitHub; trang viết bài tự thêm bài khi bấm Đăng
 /posts/
 /notes/
+# thứ tự bài có cả bản nháp, chỉ ở máy này
+/.order.yaml

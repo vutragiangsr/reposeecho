@@ -11,7 +11,7 @@ Bài tự lưu trên máy dưới dạng nháp cho tới khi bạn bấm Đăng.
 **Ghi chú bài học:** trong Study Notes chọn **📤 Export → Web page**, rồi kéo file `.html` vào trang viết bài. HTML từ nơi khác cũng được.
 **Lời nhắn:** duyệt, trả lời, xoá ngay trong trang viết bài. Lần đầu cần dán khoá, trang sẽ hướng dẫn.
 **Cài đặt trang** (cuối cột trái): đổi tên trang, ảnh bìa, kiểu chữ, độ bo góc, chuyên mục và trang Who?.
-Ngày của bài chọn tuỳ ý, kể cả trong quá khứ. Bài được xếp theo ngày này.
+Ngày của bài chọn tuỳ ý, kể cả trong quá khứ. Bài được xếp theo ngày này, trừ khi bạn tự sắp ở mục **Sắp xếp bài** (kéo thả, rồi bấm **Đăng thay đổi**). Lời giới thiệu dưới tên mỗi môn cũng viết ở đó.
 Nếu GitHub Desktop tự mở sau khi bấm Đăng, bấm **Push origin** để hoàn tất.
 Bài đã xoá nằm trong thư mục ẩn `.trash`.
 
