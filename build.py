@@ -18,12 +18,12 @@ UI = {
                thanks="Cảm ơn bạn! Lời nhắn sẽ hiện sau khi được duyệt.", fail="Chưa gửi được. Bạn thử lại sau nhé.",
                full="Xem cả ảnh", latest="Ghi chú gần đây", notes="Ghi chú", about="Về mình", notes_about="Ghi chú các bài mình học, xếp theo môn.",
                only="Chỉ có tiếng Anh", notice="Bài này chỉ có bản tiếng Anh.", more="Bài khác", cats="Chuyên mục",
-               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", other="Khác", posts="Bài viết", tagged="Những bài có cùng hashtag này.", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
+               prev="Bài trước", next="Bài sau", toc="Mục lục", read="phút đọc", skip="Tới nội dung", other="Khác", lesson="bài", lessons="bài", posts="Bài viết", tagged="Những bài có cùng hashtag này.", empty="Chưa có bài nào.", back="← Tất cả ghi chú"),
     "en": dict(home="Home", like="Like", reads="reads", read1="read", name="Name (optional)", msg="Your message", send="Send", anon="Anonymous", mine="not counting you", copy="Copy link", copied="Link copied", notify="Email me when there is a reply", email="Your email", private="Your email is never shown on the site. You get one email, then the address is deleted.",
                thanks="Thank you! Your message will appear once it is approved.", fail="That didn't send. Please try again later.",
                full="View full image", latest="Recent notes", notes="Notes", about="About", notes_about="Notes from what I study, grouped by course.",
                only="Vietnamese only", notice="This post is only available in Vietnamese.", more="More posts", cats="Categories",
-               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", other="Other", posts="Posts", tagged="Everything with this hashtag.", empty="Nothing here yet.", back="← All notes"),
+               prev="Previous", next="Next", toc="Contents", read="min read", skip="Skip to content", other="Other", lesson="lesson", lessons="lessons", posts="Posts", tagged="Everything with this hashtag.", empty="Nothing here yet.", back="← All notes"),
 }
 esc = lambda s: html.escape(str(s), quote=True)
 SITE = yaml.safe_load((ROOT / "site.yaml").read_text(encoding="utf-8"))
@@ -139,7 +139,12 @@ def tag_name(x):
 
 def tag_key(x):
     """Địa chỉ trang của hashtag. #Thống-kê và #thong-ke là một."""
-    t = unicodedata.normalize("NFD", tag_name(x).replace("đ", "d").replace("Đ", "D").replace("+", "plus"))
+    return url_key(tag_name(x))
+
+
+def url_key(x):
+    """Bỏ dấu, viết thường, nối bằng gạch: dùng làm địa chỉ trang."""
+    t = unicodedata.normalize("NFD", str(x).replace("đ", "d").replace("Đ", "D").replace("+", "plus"))
     return re.sub(r"[^\w]+", "-", "".join(c for c in t if not unicodedata.combining(c)).lower()).strip("-")
 
 
@@ -246,6 +251,8 @@ def load_notes():
 
 
 # bấm ra ngoài hoặc nhấn Esc thì đóng menu What?
+# nút chép link ở trang chuyên mục, khoá, nhóm, hashtag
+COPY_JS = """;(()=>{const b=document.querySelector(".cplink"),t=b.textContent;let w;b.onclick=async()=>{const u=location.href.split(/[?#]/)[0].replace(/(https?:.*\\/)index\\.html$/,"$1");try{await navigator.clipboard.writeText(u)}catch{prompt(b.title,u);return}b.textContent=b.dataset.ok;clearTimeout(w);w=setTimeout(()=>b.textContent=t,2000)}})()"""
 MENU_JS = """const d=document.querySelector(".bar details");document.addEventListener("click",e=>{if(!d.contains(e.target))d.open=false});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&d.open){d.open=false;d.firstElementChild.focus()}})"""
 
 
@@ -268,6 +275,10 @@ def write(path, text):
 
 def page(lang, rest, title, head, main, desc="", here="", banner=False, photo="", kind="website"):
     u = UI[lang]
+    copy = rest.startswith(("category/", "notes/", "courses/", "topics/", "tags/"))
+    if copy:
+        back = f'<a href="@@/{lang}/notes/index.html">{u["back"]}</a>' if rest.startswith(("courses/", "topics/")) else ""
+        main = f'<div class="linkbar">{back}<button type="button" class="cplink" title="{u["copy"]}" data-ok="{u["copied"]}" aria-live="polite">{u["copy"]}</button></div>' + main
     # thanh menu luôn bằng tiếng Anh, ở cả hai bản
     link = lambda h, t: f'<a href="@@/{lang}/{h}index.html"{" aria-current=page" if h == here else ""}>{esc(t)}</a>'
     what = [("notes/", UI["en"]["notes"])] + [(f"category/{k}/", c["en"]) for k, c in CATS.items()]
@@ -290,7 +301,7 @@ def page(lang, rest, title, head, main, desc="", here="", banner=False, photo=""
 <link rel="icon" href="@@/theme/icon.svg"><link rel="stylesheet" href="@@/theme/style.css?v={VER}"></head>
 <body style="--hl:var(--{hue});{look()}"><a class="skip" href="#main">{u['skip']}</a>
 <header class="{cls}">{pic}<div class="wrap"><div class="bar">{brand}<nav lang="en">{nav}</nav><div class="lang">{sw}</div></div>{head}</div></header>
-<main id="main" class="wrap">{main}</main><footer class="wrap">© {datetime.date.today().year} {esc(SITE['name'])}</footer><script>{MENU_JS}{BANNER_JS if banner else ""}</script></body></html>""")
+<main id="main" class="wrap">{main}</main><footer class="wrap">© {datetime.date.today().year} {esc(SITE['name'])}</footer><script>{MENU_JS}{BANNER_JS if banner else ""}{COPY_JS if copy else ""}</script></body></html>""")
 
 
 def site_url():
@@ -402,6 +413,10 @@ def main():
     posts, notes = load_posts(), load_notes()
     order = load_order(PREVIEW)
     about = order["courses"]
+    course_url = {}  # khoá → địa chỉ trang riêng
+    for c in sorted({n["course"] for n in notes}):
+        base = url_key(c) or "khoa"
+        course_url[c] = next(x for x in (base, *(f"{base}-{i}" for i in range(2, 999))) if x not in course_url.values())
     names = {}  # hashtag: địa chỉ → tên hiện ra
     for x in (*posts, *notes):
         for t in x["tags"]:
@@ -424,9 +439,19 @@ def main():
         for course in dict.fromkeys(n["course"] for n in notes):
             say = about.get(course) or {}
             say = say.get(lang) or next((say[l] for l in LANGS if say.get(l)), "")
-            box[in_group(course)] = box.get(in_group(course), "") + f'<section class="group"><{tag}>{esc(course)}</{tag}>' + (f'<p class="about">{esc(say)}</p>' if say else "") + '<ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in notes if n["course"] == course) + "</ul></section>"
+            mine = [n for n in notes if n["course"] == course]
+            inside = (f'<p class="about">{esc(say)}</p>' if say else "") + '<ul>' + "".join(f'<li><a href="@@/{lang}/notes/{esc(n["slug"])}.html">{esc(n["title"])}</a><span class="small">{day(n["date"], lang)}</span></li>' for n in mine) + "</ul></section>"
+            at = f"courses/{course_url[course]}/"
+            box[in_group(course)] = box.get(in_group(course), "") + f'<section class="group"><{tag}><a href="@@/{lang}/{quote(at)}index.html">{esc(course)}</a></{tag}>' + inside
+            short = " ".join(say.split()) or ", ".join(n["title"] for n in mine)
+            page(lang, at, course, heading(course, f"{len(mine)} {u['lesson'] if len(mine) == 1 else u['lessons']}"), '<section class="group">' + inside, short if len(short) <= 180 else short[:180].rsplit(" ", 1)[0] + " …", "notes/", True)
         # chưa xếp nhóm nào thì trang như cũ, không có tiêu đề nhóm
-        groups = "".join(f'<h2 class="topic">{esc(g[lang] or g["vi"] or g["en"])}</h2>' + box[g["id"]] for g in order["groups"] if g["id"] in box)
+        groups = ""
+        for g in order["groups"]:
+            if g["id"] in box:
+                title, inner = g[lang] or g["vi"] or g["en"], [c for c in dict.fromkeys(n["course"] for n in notes) if in_group(c) == g["id"]]
+                groups += f'<h2 class="topic"><a href="@@/{lang}/topics/{quote(g["id"])}/index.html">{esc(title)}</a></h2>' + box[g["id"]]
+                page(lang, f"topics/{g['id']}/", title, heading(title), box[g["id"]].replace("<h3>", "<h2>").replace("</h3>", "</h2>"), ", ".join(inner), "notes/", True)
         groups += (f'<h2 class="topic">{u["other"]}</h2>' if groups and "" in box else "") + box.get("", "")
         used = [k for k in names if any(has(n, k) for n in notes)]
         cloud = f'<p class="hashes">{tag_links(used, lang, names)}</p>' if used else ""
